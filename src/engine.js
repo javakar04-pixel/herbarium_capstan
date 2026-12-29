@@ -5,6 +5,7 @@ import {
   TARGET_PRESTIGE,
   BASE_AP,
   CAPSTANS,
+  CAPSTAN_SWITCHES,
   CISTERNS,
   MOORING_PLINTHS,
   WEATHER_SCHEDULE,
@@ -68,6 +69,7 @@ export class GameEngine {
       { id: 'barge_west', name: 'Brass Ore Barge', x: 1, y: 1, drawX: 1, drawY: 1, moored: false, cargo: 'Brass & Soil' },
       { id: 'barge_east', name: 'Specimen Urn Barge', x: 6, y: 1, drawX: 6, drawY: 1, moored: false, cargo: 'Royal Urns' },
     ];
+    this.switches = CAPSTAN_SWITCHES.map((s) => ({ ...s, flipped: false }));
 
     this.grid = [];
     for (let y = 0; y < GRID_ROWS; y++) {
@@ -666,6 +668,54 @@ export class GameEngine {
       'good'
     );
     return { ok: true, moored: pullRes.moored, barge: targetBarge };
+  }
+
+  getNearestInteractable() {
+    const px = this.player.x;
+    const py = this.player.y;
+    let best = null;
+    let bestDist = 1.25;
+
+    for (const sw of this.switches) {
+      const d = Math.hypot(px - (sw.x + 0.5), py - (sw.y + 0.5));
+      if (d <= bestDist) {
+        bestDist = d;
+        best = { kind: 'switch', item: sw };
+      }
+    }
+
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        if (!this.grid[y][x].floraCapstan) continue;
+        const d = Math.hypot(px - (x + 0.5), py - (y + 0.5));
+        if (d < bestDist) {
+          bestDist = d;
+          best = { kind: 'flora_capstan', x, y };
+        }
+      }
+    }
+
+    return best;
+  }
+
+  activateNearbySwitch() {
+    const target = this.getNearestInteractable();
+    if (!target) {
+      return { ok: false, reason: 'Walk near a Brass Capstan Switch or Flora Ratchet to press [E].' };
+    }
+    if (target.kind === 'switch') {
+      const res = this.spinCapstan(target.item.capstanId, 1);
+      if (res.ok) {
+        target.item.flipped = !target.item.flipped;
+        return { ok: true, kind: 'switch', sw: target.item };
+      }
+      return res;
+    }
+    const res = this.crankFloraCapstan(target.x, target.y);
+    if (res.ok) {
+      return { ...res, kind: 'flora_capstan' };
+    }
+    return res;
   }
 
   harvestPlant(x, y) {

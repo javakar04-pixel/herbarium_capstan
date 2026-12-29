@@ -99,15 +99,17 @@ export class ConservatoryRenderer {
     // 5. Golden Sunbeams from Roof Prisms (translucent overlay)
     this.drawSunbeams(ctx, weather, t);
 
-    // 6. Capstan Brass Hubs (drawn above tile corners)
+    // 6. Capstan Brass Hubs & Interactive Floor Switches
+    this.drawCapstanSwitches(ctx, t);
     this.drawCapstanHubs(ctx, t);
 
     // 7. Active Ratchet Tow-Cables & Heavy Botanical Barges
     this.drawRatchetCables(ctx);
     this.drawBarges(ctx, t);
 
-    // 8. Player Botanist Character
+    // 8. Player Botanist Character & [E] Interact Prompt
     this.drawPlayer(ctx, t);
+    this.drawInteractPrompt(ctx, t);
 
     // 9. Ambient Floating Pollen & Dew Motes
     this.drawMotes(ctx, w, h, weather, t);
@@ -609,6 +611,87 @@ export class ConservatoryRenderer {
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  drawCapstanSwitches(ctx, t) {
+    const s = this.tileSize;
+    const nearest = this.engine.getNearestInteractable();
+
+    for (const sw of this.engine.switches) {
+      const cap = CAPSTANS.find((c) => c.id === sw.capstanId);
+      const sx = this.boardX + (sw.x + 0.5) * s;
+      const sy = this.boardY + (sw.y + 0.5) * s;
+      const isNear = nearest && nearest.kind === 'switch' && nearest.item.id === sw.id;
+
+      ctx.save();
+
+      // Linkage wire to its linked Capstan Hub
+      if (cap) {
+        const hx = this.boardX + (cap.cx + 1) * s;
+        const hy = this.boardY + (cap.cy + 1) * s;
+        ctx.strokeStyle = isNear ? 'rgba(255, 226, 138, 0.55)' : 'rgba(212, 168, 75, 0.2)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Switch brass floor pedestal (offset slightly to lower-left of bed)
+      const px = sx - s * 0.24;
+      const py = sy + s * 0.2;
+      ctx.fillStyle = '#2b2414';
+      ctx.strokeStyle = isNear ? '#ffe28a' : '#b98932';
+      ctx.lineWidth = isNear ? 2 : 1.4;
+      this.roundRect(ctx, px - 10, py - 7, 20, 14, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Lever arm
+      const tilt = sw.flipped ? 0.5 : -0.5;
+      ctx.strokeStyle = '#f2cf7e';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + Math.sin(tilt) * 11, py - Math.cos(tilt) * 11);
+      ctx.stroke();
+
+      // Glowing lever knob
+      ctx.fillStyle = isNear ? '#58e8c0' : sw.flipped ? '#f6c959' : '#44b586';
+      ctx.beginPath();
+      ctx.arc(px + Math.sin(tilt) * 11, py - Math.cos(tilt) * 11, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  drawInteractPrompt(ctx, t) {
+    const nearest = this.engine.getNearestInteractable();
+    if (!nearest) return;
+    const s = this.tileSize;
+    const tx = nearest.kind === 'switch' ? nearest.item.x : nearest.x;
+    const ty = nearest.kind === 'switch' ? nearest.item.y : nearest.y;
+    const cx = this.boardX + (tx + 0.5) * s;
+    const cy = this.boardY + (ty + 0.14) * s + Math.sin(t * 5) * 2;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 34, 29, 0.94)';
+    ctx.strokeStyle = '#ffe28a';
+    ctx.lineWidth = 1.5;
+    this.roundRect(ctx, cx - 14, cy - 11, 28, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffe28a';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('E', cx, cy);
     ctx.restore();
   }
 

@@ -502,6 +502,32 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (
+    e.code === 'KeyE' &&
+    modalOverlay.classList.contains('hidden') &&
+    startScreen.classList.contains('hidden')
+  ) {
+    e.preventDefault();
+    const res = engine.activateNearbySwitch();
+    if (res.ok) {
+      if (res.kind === 'switch') {
+        audio.playCapstanSpin();
+        showToast(`Flipped ${res.sw.name}!`);
+      } else if (res.moored) {
+        audio.playBargeMoor();
+        showToast('Ratchet Reeled & Moored Barge! +15 Prestige');
+      } else {
+        audio.playRatchet();
+        showToast(`Ratchet cranked! Reeled ${res.barge.name}.`);
+      }
+      updateHUD();
+    } else {
+      audio.playError();
+      showToast(res.reason);
+    }
+    return;
+  }
+
+  if (
     e.code === 'Space' &&
     modalOverlay.classList.contains('hidden') &&
     startScreen.classList.contains('hidden')
@@ -533,7 +559,7 @@ function showGuideModal() {
     <h2>Botanical Field Guide — Herbarium Capstan</h2>
     <p>Cultivate rare specimens inside the Royal Glass Conservatory and reach <strong>100 Prestige</strong> within <strong>12 Cycles</strong>.</p>
     <ul>
-      <li><strong>Botanist Movement:</strong> Walk across the conservatory floor with <strong>Arrow Keys</strong> or <strong>W A S D</strong>.</li>
+      <li><strong>Botanist Movement &amp; [E] Switches:</strong> Walk across the conservatory floor with <strong>Arrow Keys</strong> or <strong>W A S D</strong>. Stand near a brass floor switch or Flora Ratchet and press <strong>E</strong> to activate it!</li>
       <li><strong>Heavy Barges &amp; Flora Ratchets:</strong> Push heavy barges onto <strong>⚓ Brass Mooring Plinths</strong> (+15 Prestige, +2 Brass), or click a <strong>☸ Pressed Flora Ratchet</strong> machine to crank its pawl and reel in any aligned barge!</li>
       <li><strong>Brass Capstans:</strong> Click any of the 4 brass hubs on the floor to rotate its 2×2 platform of planter beds and aqueducts 90° (right-click for counter-clockwise).</li>
       <li><strong>Roof Sun-Prisms:</strong> Shift the West &amp; East Prisms at the top of the glasshouse to steer golden sunbeams. Your <strong>1st prism shift each cycle is free</strong>!</li>

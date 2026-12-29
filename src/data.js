@@ -13,6 +13,14 @@ export const CAPSTANS = [
   { id: 'south', name: 'South Conservatory Capstan', cx: 3, cy: 4 },
 ];
 
+// Interactive floor switches linked to each Brass Capstan (activated with the E key)
+export const CAPSTAN_SWITCHES = [
+  { id: 'sw_west', capstanId: 'west', name: 'West Capstan Switch', x: 0, y: 1 },
+  { id: 'sw_center', capstanId: 'center', name: 'Central Capstan Switch', x: 2, y: 3 },
+  { id: 'sw_east', capstanId: 'east', name: 'East Capstan Switch', x: 7, y: 1 },
+  { id: 'sw_south', capstanId: 'south', name: 'South Capstan Switch', x: 2, y: 5 },
+];
+
 // Cistern fountain tiles that permanently supply water
 export const CISTERNS = [
   { x: 0, y: 2 },
