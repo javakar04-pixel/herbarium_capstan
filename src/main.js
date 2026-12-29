@@ -91,7 +91,9 @@ function syncLevelButtons() {
   b1.classList.toggle('active', selectedLevel === 1);
   b2.classList.toggle('active', selectedLevel === 2);
   b2.classList.toggle('locked', !level2Unlocked);
-  b2.textContent = level2Unlocked ? 'Level 2: Royal Conservatory' : '🔒 Level 2: Royal Conservatory';
+  b2.textContent = level2Unlocked
+    ? 'Level 2: Spore Drift Conservatory'
+    : '🔒 Level 2: Spore Drift Conservatory';
 }
 
 function restartConservatory(level = selectedLevel) {

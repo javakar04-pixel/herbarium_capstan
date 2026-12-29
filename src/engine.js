@@ -40,15 +40,15 @@ export class GameEngine {
 
   reset(level = 1) {
     this.level = level;
-    this.levelName = level === 1 ? 'Conservatory Training Room' : 'Royal Botanical Conservatory';
+    this.levelName = level === 1 ? 'Conservatory Training Room' : 'Spore Drift Conservatory';
     this.targetPrestige = level === 1 ? 35 : TARGET_PRESTIGE;
     this.cycle = 1;
     this.prestige = 0;
-    this.dew = 6;
-    this.brass = 5;
+    this.dew = level === 1 ? 6 : 5;
+    this.brass = level === 1 ? 5 : 4;
     this.ap = BASE_AP;
     this.maxAp = BASE_AP;
-    this.integrity = 5;
+    this.integrity = level === 1 ? 5 : 4;
     this.maxIntegrity = 5;
     this.prismWest = 1; // 0..2
     this.prismEast = 1; // 0..2
@@ -77,9 +77,10 @@ export class GameEngine {
       ];
       this.sentries = [];
     } else {
+      // Level 2: Spore Drift Conservatory — harder barge positions & patrolling sentries
       this.barges = [
-        { id: 'barge_west', name: 'Brass Ore Barge', x: 1, y: 1, drawX: 1, drawY: 1, moored: false, cargo: 'Brass & Soil' },
-        { id: 'barge_east', name: 'Specimen Urn Barge', x: 6, y: 1, drawX: 6, drawY: 1, moored: false, cargo: 'Royal Urns' },
+        { id: 'barge_west', name: 'Brass Ore Barge', x: 2, y: 0, drawX: 2, drawY: 0, moored: false, cargo: 'Brass & Soil' },
+        { id: 'barge_east', name: 'Specimen Urn Barge', x: 5, y: 2, drawX: 5, drawY: 2, moored: false, cargo: 'Royal Urns' },
       ];
       this.sentries = [
         {
@@ -176,12 +177,18 @@ export class GameEngine {
       this.addLog('Challenge 2: Spin South Capstan (or push Up) to align Ore Barge on Row 5, then reel it with the Flora Ratchet.', 'info');
       this.addLog('Challenge 3: Push the East Urn Barge at (7, 4) South onto the ⚓ Plinth.', 'info');
     } else {
-      // Level 2: Full Royal Botanical Conservatory
-      this.grid[2][1].pipe = { kind: 'straight', rot: 0 };
+      // Level 2: Spore Drift Conservatory — harder puzzles, active blight, and tight pipes
+      this.grid[2][1].pipe = { kind: 'elbow', rot: 1 }; // needs rotation/capstan to connect to Cistern
       this.grid[2][2].pipe = { kind: 'elbow', rot: 2 };
       this.grid[1][2].plant = { id: 'sun_orchid', growth: 1, health: 2, maxHealth: 2 };
-      this.grid[2][5].plant = { id: 'moon_fern', growth: 1, health: 2, maxHealth: 2 };
-      this.grid[2][6].pipe = { kind: 'straight', rot: 0 };
+      this.grid[1][5].plant = { id: 'moon_fern', growth: 1, health: 2, maxHealth: 2 }; // sunlit! needs shade
+      this.grid[2][6].pipe = { kind: 'straight', rot: 1 }; // N-S, needs turn to connect East Cistern
+      this.grid[0][1].blight = true;
+      this.grid[0][1].blightSeverity = 1;
+      this.grid[5][6].blight = true;
+      this.grid[5][6].blightSeverity = 1;
+      this.grid[3][0].blightWarning = true;
+      this.grid[3][7].blightWarning = true;
       this.grid[4][0].floraCapstan = {
         notches: 0,
         angle: 0,
@@ -199,7 +206,8 @@ export class GameEngine {
         cableTimer: 0,
       };
       this.recomputeMicroclimate();
-      this.addLog('Level 2: Royal Conservatory — Reach 100 Prestige in 12 cycles!', 'good');
+      this.addLog('Level 2: Spore Drift Conservatory — Reach 100 Prestige in 12 cycles!', 'good');
+      this.addLog('Spores are drifting! Purify blight, avoid sentries, and route barges carefully.', 'warn');
     }
   }
 
@@ -1180,7 +1188,7 @@ export class GameEngine {
     this.prismShiftFreeUsed = false;
 
     // Telegraph new Blight Spores on outer perimeter beds (Level 2+)
-    const sporeCount = this.level === 1 ? 0 : this.cycle >= 7 ? 2 : 1;
+    const sporeCount = this.level === 1 ? 0 : this.cycle >= 7 ? 3 : 2;
     const edgeCandidates = [];
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
