@@ -393,6 +393,7 @@ export class GameEngine {
     }
 
     const res = { caught: false, alerted: false };
+    if (this.gameOver) return res;
     for (const s of this.sentries) {
       if (s.cooldown > 0) s.cooldown = Math.max(0, s.cooldown - dt);
 
@@ -473,7 +474,7 @@ export class GameEngine {
 
   updateSporeClouds(dt) {
     const out = { contaminated: false };
-    if (!this.sporeClouds.length) return out;
+    if (this.gameOver || !this.sporeClouds.length) return out;
     const cur = this.getCurrent(0);
 
     for (const c of this.sporeClouds) {
@@ -576,6 +577,10 @@ export class GameEngine {
 
   movePlayer(dx, dy, dt) {
     const events = { pushed: false, moored: false, blockedReason: null };
+    if (this.gameOver) {
+      this.player.moving = false;
+      return events;
+    }
     if (this.player.pushCooldown > 0) {
       this.player.pushCooldown = Math.max(0, this.player.pushCooldown - dt);
     }
@@ -1175,7 +1180,7 @@ export class GameEngine {
 
   updateSporeClouds(dt) {
     const out = { contaminated: false };
-    if (!this.sporeClouds.length) return out;
+    if (this.gameOver || !this.sporeClouds.length) return out;
     const cur = this.getCurrent(0);
 
     for (const c of this.sporeClouds) {

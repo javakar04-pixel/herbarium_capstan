@@ -69,16 +69,30 @@ function syncAudioUI() {
 
 let selectedLevel = 1;
 let level2Unlocked = false;
+let level1Completed = false;
+let level2Completed = false;
 try {
   level2Unlocked = localStorage.getItem('herbarium_capstan_l2_unlocked') === '1';
+  level1Completed = localStorage.getItem('herbarium_capstan_l1_done') === '1';
+  level2Completed = localStorage.getItem('herbarium_capstan_l2_done') === '1';
 } catch {
   level2Unlocked = false;
 }
 
-function unlockLevel2() {
-  level2Unlocked = true;
+function markLevelCompleted(level) {
+  if (level === 1) {
+    level1Completed = true;
+    level2Unlocked = true;
+  } else if (level === 2) {
+    level2Completed = true;
+  }
   try {
-    localStorage.setItem('herbarium_capstan_l2_unlocked', '1');
+    if (level === 1) {
+      localStorage.setItem('herbarium_capstan_l1_done', '1');
+      localStorage.setItem('herbarium_capstan_l2_unlocked', '1');
+    } else if (level === 2) {
+      localStorage.setItem('herbarium_capstan_l2_done', '1');
+    }
   } catch {
     // ignore storage errors
   }
@@ -780,16 +794,17 @@ function showGuideModal() {
 function showEndModal(outcome) {
   const isWin = outcome === 'victory';
   const isTraining = engine.level === 1;
-  if (isWin && isTraining) {
-    unlockLevel2();
+  if (isWin) {
+    markLevelCompleted(engine.level);
   }
+  const allComplete = isWin && !isTraining && level1Completed && level2Completed;
 
-  modalBody.innerHTML = isWin && isTraining
-    ? `
+  if (isWin && isTraining) {
+    modalBody.innerHTML = `
       <div class="appreciation-card">
         <div class="appreciation-seal">✿ ⚙ ✿</div>
         <h3>Royal Botanical Society — Certificate of Appreciation</h3>
-        <p>With gratitude for your steady hand at the Capstans and mastery of the Training Room, <strong>Level 2: Royal Botanical Conservatory</strong> is now <strong>unlocked</strong>!</p>
+        <p>With gratitude for your steady hand at the Capstans and mastery of the Training Room, <strong>Level 2: Spore Drift Conservatory</strong> is now <strong>unlocked</strong>!</p>
         <div class="appreciation-stats">
           <span>✿ Prestige: <strong>${engine.prestige}</strong></span>
           <span>◷ Cycles Used: <strong>${engine.cycle}</strong></span>
@@ -800,9 +815,28 @@ function showEndModal(outcome) {
         <button id="btn-home-page" class="action-btn">Home Page</button>
         <button id="btn-restart" class="action-btn">Replay Level 1</button>
       </div>
-    `
-    : `
-      <h2>${isWin ? '✿ Royal Exhibition Triumph!' : '❖ Conservatory Compromised'}</h2>
+    `;
+  } else if (allComplete) {
+    modalBody.innerHTML = `
+      <div class="appreciation-card">
+        <div class="appreciation-seal">🏆 ✿ ⚙ ✿ 🏆</div>
+        <h3>Grand Conservatory Master — Final Victory!</h3>
+        <p>You have conquered both the <strong>Conservatory Training Room</strong> and the <strong>Spore Drift Conservatory</strong>, mastering every Capstan, Ratchet, Current, and Sentry in the Royal Glasshouse!</p>
+        <div class="appreciation-stats">
+          <span>✿ Final Prestige: <strong>${engine.prestige}</strong></span>
+          <span>◷ Cycles: <strong>${engine.cycle} / ${MAX_CYCLES}</strong></span>
+          <span>❖ Integrity: <strong>${engine.integrity} / ${engine.maxIntegrity}</strong></span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-play-again" class="primary-btn">Play Again (Level 1)</button>
+        <button id="btn-endless" class="action-btn">Continue Endless Mode</button>
+        <button id="btn-home-page" class="action-btn">Home Page</button>
+      </div>
+    `;
+  } else {
+    modalBody.innerHTML = `
+      <h2>${isWin ? '✿ Spore Drift Conservatory Cleared!' : '❖ Conservatory Compromised'}</h2>
       <p>${
         isWin
           ? `Your glasshouse dazzled the Royal Botanical Society with <strong>${engine.prestige} Prestige</strong> in Cycle ${engine.cycle}!`
@@ -814,6 +848,7 @@ function showEndModal(outcome) {
         ${isWin && !isTraining ? '<button id="btn-endless" class="action-btn">Continue Endless Mode</button>' : ''}
       </div>
     `;
+  }
   modalOverlay.classList.remove('hidden');
   const btnNext = document.getElementById('btn-next-level');
   if (btnNext) {
@@ -821,14 +856,23 @@ function showEndModal(outcome) {
       restartConservatory(2);
     });
   }
+  const btnPlayAgain = document.getElementById('btn-play-again');
+  if (btnPlayAgain) {
+    btnPlayAgain.addEventListener('click', () => {
+      restartConservatory(1);
+    });
+  }
   document.getElementById('btn-home-page').addEventListener('click', () => {
     modalOverlay.classList.add('hidden');
     startScreen.classList.remove('hidden');
     syncLevelButtons();
   });
-  document.getElementById('btn-restart').addEventListener('click', () => {
-    restartConservatory(engine.level);
-  });
+  const btnRestart = document.getElementById('btn-restart');
+  if (btnRestart) {
+    btnRestart.addEventListener('click', () => {
+      restartConservatory(engine.level);
+    });
+  }
   const btnEndless = document.getElementById('btn-endless');
   if (btnEndless) {
     btnEndless.addEventListener('click', () => {
