@@ -93,6 +93,11 @@ class ConservatoryAudio {
     this.playTone(840, 0.05, 'triangle', 0.06, 0.11);
     this.playTone(130, 0.16, 'triangle', 0.09, 0.03);
   }
+
+  playSentryAlert() {
+    this.playTone(740, 0.1, 'sawtooth', 0.05, 0);
+    this.playTone(580, 0.14, 'sawtooth', 0.05, 0.11);
+  }
 }
 
 export const audio = new ConservatoryAudio();

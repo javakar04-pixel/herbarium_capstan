@@ -107,7 +107,9 @@ export class ConservatoryRenderer {
     this.drawRatchetCables(ctx, t);
     this.drawBarges(ctx, t);
 
-    // 8. Player Botanist Character & [E] Interact Prompt
+    // 8. Sound Ripples, Acoustic Sentries, Player Botanist & [E] Prompt
+    this.drawSoundRipples(ctx);
+    this.drawSentries(ctx, t);
     this.drawPlayer(ctx, t);
     this.drawInteractPrompt(ctx, t);
 
@@ -1125,6 +1127,96 @@ export class ConservatoryRenderer {
     }
 
     ctx.restore();
+  }
+
+  drawSoundRipples(ctx) {
+    const s = this.tileSize;
+    for (const r of this.engine.soundRipples) {
+      const p = Math.min(1, r.age / r.duration);
+      const radius = p * r.maxRadius * s;
+      const alpha = (1 - p) * 0.55;
+      const cx = this.boardX + r.x * s;
+      const cy = this.boardY + r.y * s;
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 210, 110, ${alpha})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawSentries(ctx, t) {
+    const s = this.tileSize;
+    for (const sen of this.engine.sentries) {
+      const cx = this.boardX + sen.x * s;
+      const cy = this.boardY + sen.y * s;
+      const isAlert = sen.state === 'alert';
+      const pulse = 0.7 + 0.3 * Math.sin(t * (isAlert ? 9 : 3));
+
+      ctx.save();
+
+      // Acoustic hearing radius ring
+      ctx.strokeStyle = isAlert
+        ? `rgba(245, 95, 95, ${0.32 * pulse})`
+        : 'rgba(242, 207, 126, 0.14)';
+      ctx.lineWidth = isAlert ? 1.8 : 1;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, sen.hearRadius * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + s * 0.16, s * 0.18, s * 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(cx, cy);
+      ctx.rotate(sen.facingAngle);
+
+      // Clockwork brass chassis
+      const r = Math.max(10, s * 0.18);
+      ctx.fillStyle = isAlert ? '#5a2323' : '#333b37';
+      ctx.strokeStyle = isAlert ? '#ff8282' : '#d4a84b';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Acoustic Ear-Horn / Listening Dish facing forward
+      ctx.fillStyle = '#d4a84b';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.4, -r * 0.45);
+      ctx.lineTo(r * 1.25, -r * 0.8);
+      ctx.lineTo(r * 1.25, r * 0.8);
+      ctx.lineTo(r * 0.4, r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing acoustic sensor lens
+      ctx.fillStyle = isAlert ? '#ff4f4f' : '#f6c959';
+      ctx.beginPath();
+      ctx.arc(r * 0.3, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Alert "!" badge above sentry
+      if (isAlert) {
+        ctx.save();
+        ctx.fillStyle = '#ff5a5a';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', cx, cy - s * 0.28);
+        ctx.restore();
+      }
+    }
   }
 
   drawMotes(ctx, w, h, weather, t) {

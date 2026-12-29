@@ -56,8 +56,8 @@ export class GameEngine {
     this.spinAnim = null; // { capstanId, dir, startTime, duration }
     this.player = {
       x: 3.5,
-      y: 3.5,
-      facing: 'down',
+      y: 5.5,
+      facing: 'up',
       moving: false,
       walkPhase: 0,
       speed: 3.4, // tiles per second
@@ -71,6 +71,43 @@ export class GameEngine {
       { id: 'barge_east', name: 'Specimen Urn Barge', x: 6, y: 1, drawX: 6, drawY: 1, moored: false, cargo: 'Royal Urns' },
     ];
     this.switches = CAPSTAN_SWITCHES.map((s) => ({ ...s, flipped: false }));
+    this.soundRipples = [];
+    this.sentries = [
+      {
+        id: 'sentry_h',
+        name: 'East-West Walkway Sentry',
+        axis: 'x',
+        x: 1.5,
+        y: 3.5,
+        min: 1.2,
+        max: 6.8,
+        dir: 1,
+        facingAngle: 0,
+        hearRadius: 2.1,
+        state: 'patrol', // 'patrol' | 'alert'
+        alertTimer: 0,
+        cooldown: 0,
+        targetX: 1.5,
+        targetY: 3.5,
+      },
+      {
+        id: 'sentry_v',
+        name: 'North-South Walkway Sentry',
+        axis: 'y',
+        x: 3.5,
+        y: 1.5,
+        min: 1.2,
+        max: 4.8,
+        dir: 1,
+        facingAngle: Math.PI / 2,
+        hearRadius: 2.1,
+        state: 'patrol',
+        alertTimer: 0,
+        cooldown: 0,
+        targetX: 3.5,
+        targetY: 1.5,
+      },
+    ];
 
     this.grid = [];
     for (let y = 0; y < GRID_ROWS; y++) {
@@ -222,7 +259,115 @@ export class GameEngine {
       }
     }
 
+    if (!options.fromCurrent) {
+      this.emitSound(barge.x + 0.5, barge.y + 0.5, 2.2, 'Barge Rumble');
+    }
+
     return { ok: true, moored: false, surged };
+  }
+
+  emitSound(x, y, radius, label = 'Noise') {
+    this.soundRipples.push({
+      x,
+      y,
+      maxRadius: radius,
+      age: 0,
+      duration: 0.65,
+    });
+    let heard = false;
+    for (const s of this.sentries) {
+      if (s.cooldown > 0) continue;
+      const dist = Math.hypot(s.x - x, s.y - y);
+      if (dist <= radius + s.hearRadius) {
+        s.state = 'alert';
+        s.alertTimer = 2.6;
+        s.targetX = Math.max(1.0, Math.min(7.0, x));
+        s.targetY = Math.max(1.0, Math.min(5.0, y));
+        heard = true;
+      }
+    }
+    return heard;
+  }
+
+  updateSentries(dt) {
+    // Update sound ripples
+    for (let i = this.soundRipples.length - 1; i >= 0; i--) {
+      this.soundRipples[i].age += dt;
+      if (this.soundRipples[i].age >= this.soundRipples[i].duration) {
+        this.soundRipples.splice(i, 1);
+      }
+    }
+
+    const res = { caught: false, alerted: false };
+    for (const s of this.sentries) {
+      if (s.cooldown > 0) s.cooldown = Math.max(0, s.cooldown - dt);
+
+      if (s.state === 'alert') {
+        res.alerted = true;
+        s.alertTimer -= dt;
+        const dx = s.targetX - s.x;
+        const dy = s.targetY - s.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.12) {
+          const speed = 2.2;
+          const step = Math.min(dist, speed * dt);
+          s.x += (dx / dist) * step;
+          s.y += (dy / dist) * step;
+          s.facingAngle = Math.atan2(dy, dx);
+        }
+
+        // Check if alerted sentry intercepts the Botanist
+        const pDist = Math.hypot(this.player.x - s.x, this.player.y - s.y);
+        if (pDist < 0.55 && s.cooldown <= 0) {
+          s.cooldown = 2.5;
+          s.state = 'patrol';
+          s.alertTimer = 0;
+          if (this.ap > 0) {
+            this.ap -= 1;
+            this.addLog(`Acoustic Sentry intercepted you! (-1 Brass Turn)`, 'bad');
+          } else {
+            this.prestige = Math.max(0, this.prestige - 5);
+            this.addLog(`Acoustic Sentry fined you for noise! (-5 Prestige)`, 'bad');
+          }
+          // Nudge player away from sentry
+          const pushAngle = Math.atan2(this.player.y - s.y, this.player.x - s.x);
+          this.player.x = Math.max(0.4, Math.min(GRID_COLS - 0.4, this.player.x + Math.cos(pushAngle) * 0.6));
+          this.player.y = Math.max(0.4, Math.min(GRID_ROWS - 0.4, this.player.y + Math.sin(pushAngle) * 0.6));
+          res.caught = true;
+        }
+
+        if (s.alertTimer <= 0) {
+          s.state = 'patrol';
+        }
+      } else {
+        // Patrol along central walkway axis
+        const speed = 1.25;
+        if (s.axis === 'x') {
+          s.y += (3.5 - s.y) * Math.min(1, dt * 6);
+          s.x += s.dir * speed * dt;
+          if (s.x >= s.max) {
+            s.x = s.max;
+            s.dir = -1;
+          } else if (s.x <= s.min) {
+            s.x = s.min;
+            s.dir = 1;
+          }
+          s.facingAngle = s.dir > 0 ? 0 : Math.PI;
+        } else {
+          s.x += (3.5 - s.x) * Math.min(1, dt * 6);
+          s.y += s.dir * speed * dt;
+          if (s.y >= s.max) {
+            s.y = s.max;
+            s.dir = -1;
+          } else if (s.y <= s.min) {
+            s.y = s.min;
+            s.dir = 1;
+          }
+          s.facingAngle = s.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        }
+      }
+    }
+    return res;
   }
 
   updateAnimations(dt) {
@@ -544,6 +689,7 @@ export class GameEngine {
       duration: 280,
     };
     this.recomputeMicroclimate();
+    this.emitSound(cap.cx + 1, cap.cy + 1, 2.8, 'Capstan Gears');
     this.addLog(`Turned ${cap.name} ${dir > 0 ? 'clockwise' : 'counter-clockwise'}.`);
     return { ok: true };
   }
@@ -741,6 +887,7 @@ export class GameEngine {
     fc.linkedBargeId = targetBarge.id;
     fc.cableBargeId = targetBarge.id;
     fc.cableTimer = 0.85;
+    this.emitSound(x + 0.5, y + 0.5, 2.6, 'Flora Ratchet');
 
     this.addLog(
       `Flora Ratchet (${x + 1}, ${y + 1}) reeled ${targetBarge.name} 1 tile closer!`,

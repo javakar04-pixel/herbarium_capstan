@@ -571,6 +571,7 @@ function showGuideModal() {
       <li><strong>Botanist Movement &amp; [E] Switches:</strong> Walk across the conservatory floor with <strong>Arrow Keys</strong> or <strong>W A S D</strong>. Stand near a brass floor switch or Flora Ratchet and press <strong>E</strong> to activate it!</li>
       <li><strong>Heavy Barges &amp; Flora Ratchets:</strong> Push heavy barges onto <strong>⚓ Brass Mooring Plinths</strong> (+15 Prestige, +2 Brass), or click a <strong>☸ Pressed Flora Ratchet</strong> machine to crank its pawl and reel in any aligned barge!</li>
       <li><strong>Shifting Water Currents:</strong> Currents shift each cycle (→ ↓ ← ↑). Pushing a barge <em>with</em> a current surges it 2 tiles; pushing upstream is blocked without a Flora Ratchet, and unmoored barges drift 1 tile on cycle advance.</li>
+      <li><strong>Acoustic Walkway Sentries:</strong> Clockwork sentries patrol the central walkways and investigate nearby mechanical noise (Capstans, Ratchets, Barge rumbles). Avoid being caught while they are alerted!</li>
       <li><strong>Brass Capstans:</strong> Click any of the 4 brass hubs on the floor to rotate its 2×2 platform of planter beds and aqueducts 90° (right-click for counter-clockwise).</li>
       <li><strong>Roof Sun-Prisms:</strong> Shift the West &amp; East Prisms at the top of the glasshouse to steer golden sunbeams. Your <strong>1st prism shift each cycle is free</strong>!</li>
       <li><strong>Aqueducts &amp; Cisterns:</strong> Route brass pipes from the Stone Cisterns to hydrate adjacent beds.</li>
@@ -648,6 +649,13 @@ function loop(now) {
       audio.playBargePush();
     } else if (moveRes.blockedReason) {
       showToast(moveRes.blockedReason);
+    }
+
+    const sentryRes = engine.updateSentries(dt);
+    if (sentryRes.caught) {
+      audio.playSentryAlert();
+      showToast('Acoustic Sentry intercepted you!');
+      updateHUD();
     }
   } else {
     engine.movePlayer(0, 0, dt);
