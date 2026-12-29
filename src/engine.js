@@ -6,6 +6,7 @@ import {
   BASE_AP,
   CAPSTANS,
   CISTERNS,
+  MOORING_PLINTHS,
   WEATHER_SCHEDULE,
   PLANTS,
   TOOLS,
@@ -58,7 +59,15 @@ export class GameEngine {
       moving: false,
       walkPhase: 0,
       speed: 3.4, // tiles per second
+      pushTargetId: null,
+      pushCharge: 0,
+      pushCooldown: 0,
     };
+
+    this.barges = [
+      { id: 'barge_west', name: 'Brass Ore Barge', x: 1, y: 1, drawX: 1, drawY: 1, moored: false, cargo: 'Brass & Soil' },
+      { id: 'barge_east', name: 'Specimen Urn Barge', x: 6, y: 1, drawX: 6, drawY: 1, moored: false, cargo: 'Royal Urns' },
+    ];
 
     this.grid = [];
     for (let y = 0; y < GRID_ROWS; y++) {
@@ -68,6 +77,7 @@ export class GameEngine {
           x,
           y,
           isCistern: false,
+          isMooring: false,
           pipe: null,
           lantern: false,
           plant: null,
@@ -90,6 +100,9 @@ export class GameEngine {
     for (const c of CISTERNS) {
       this.grid[c.y][c.x].isCistern = true;
     }
+    for (const m of MOORING_PLINTHS) {
+      this.grid[m.y][m.x].isMooring = true;
+    }
 
     // Starter conservatory layout so the player immediately sees mechanics in action
     this.grid[2][1].pipe = { kind: 'straight', rot: 0 };
@@ -111,17 +124,142 @@ export class GameEngine {
     return this.grid[y][x];
   }
 
+  getBargeAt(x, y) {
+    return this.barges.find((b) => b.x === x && b.y === y) || null;
+  }
+
+  isSolidForPlayer(tx, ty) {
+    const t = this.getTile(tx, ty);
+    if (!t) return true;
+    if (t.isCistern) return true;
+    if (this.getBargeAt(tx, ty)) return true;
+    return false;
+  }
+
+  tryPushBarge(barge, pdx, pdy) {
+    if (barge.moored) return { ok: false, reason: 'Barge is already moored on a plinth.' };
+    const nx = barge.x + pdx;
+    const ny = barge.y + pdy;
+    const dest = this.getTile(nx, ny);
+    if (!dest) return { ok: false, reason: 'Conservatory wall blocks the barge.' };
+    if (dest.isCistern) return { ok: false, reason: 'Stone Cistern blocks the barge.' };
+    if (this.getBargeAt(nx, ny)) return { ok: false, reason: 'Another Heavy Barge is in the way.' };
+    if (dest.plant) return { ok: false, reason: 'Specimen bed blocks the barge.' };
+    if (dest.lantern) return { ok: false, reason: 'Steam Lantern blocks the barge.' };
+
+    barge.x = nx;
+    barge.y = ny;
+
+    if (dest.isMooring) {
+      barge.moored = true;
+      this.prestige += 15;
+      this.brass += 2;
+      this.addLog(`${barge.name} moored on Brass Plinth! (+15 Prestige, +2 Brass)`, 'good');
+      this.checkVictory();
+      return { ok: true, moored: true };
+    }
+
+    return { ok: true, moored: false };
+  }
+
+  updateAnimations(dt) {
+    for (const b of this.barges) {
+      const rate = Math.min(1, dt * 14);
+      b.drawX += (b.x - b.drawX) * rate;
+      b.drawY += (b.y - b.drawY) * rate;
+    }
+  }
+
   movePlayer(dx, dy, dt) {
+    const events = { pushed: false, moored: false, blockedReason: null };
+    if (this.player.pushCooldown > 0) {
+      this.player.pushCooldown = Math.max(0, this.player.pushCooldown - dt);
+    }
+
     if (dx === 0 && dy === 0) {
       this.player.moving = false;
-      return;
+      this.player.pushCharge = 0;
+      this.player.pushTargetId = null;
+      return events;
     }
+
     const len = Math.hypot(dx, dy);
     const nx = dx / len;
     const ny = dy / len;
+    const r = 0.24;
 
-    this.player.x = Math.max(0.32, Math.min(GRID_COLS - 0.32, this.player.x + nx * this.player.speed * dt));
-    this.player.y = Math.max(0.32, Math.min(GRID_ROWS - 0.32, this.player.y + ny * this.player.speed * dt));
+    let pushedBarge = null;
+    let pushDx = 0;
+    let pushDy = 0;
+
+    // X-axis movement & collision
+    const nextX = Math.max(0.28, Math.min(GRID_COLS - 0.28, this.player.x + nx * this.player.speed * dt));
+    const minTY = Math.floor(this.player.y - r + 0.04);
+    const maxTY = Math.floor(this.player.y + r - 0.04);
+    const checkTX = nx > 0 ? Math.floor(nextX + r) : Math.floor(nextX - r);
+    let blockedX = false;
+    for (let ty = minTY; ty <= maxTY; ty++) {
+      if (this.isSolidForPlayer(checkTX, ty)) {
+        blockedX = true;
+        const b = this.getBargeAt(checkTX, ty);
+        if (b && Math.abs(nx) >= Math.abs(ny)) {
+          pushedBarge = b;
+          pushDx = nx > 0 ? 1 : -1;
+          pushDy = 0;
+        }
+        break;
+      }
+    }
+    if (!blockedX) {
+      this.player.x = nextX;
+    }
+
+    // Y-axis movement & collision
+    const nextY = Math.max(0.28, Math.min(GRID_ROWS - 0.28, this.player.y + ny * this.player.speed * dt));
+    const minTX = Math.floor(this.player.x - r + 0.04);
+    const maxTX = Math.floor(this.player.x + r - 0.04);
+    const checkTY = ny > 0 ? Math.floor(nextY + r) : Math.floor(nextY - r);
+    let blockedY = false;
+    for (let tx = minTX; tx <= maxTX; tx++) {
+      if (this.isSolidForPlayer(tx, checkTY)) {
+        blockedY = true;
+        const b = this.getBargeAt(tx, checkTY);
+        if (b && Math.abs(ny) > Math.abs(nx)) {
+          pushedBarge = b;
+          pushDx = 0;
+          pushDy = ny > 0 ? 1 : -1;
+        }
+        break;
+      }
+    }
+    if (!blockedY) {
+      this.player.y = nextY;
+    }
+
+    // Heavy Barge heave logic
+    if (pushedBarge && this.player.pushCooldown <= 0) {
+      if (this.player.pushTargetId === pushedBarge.id) {
+        this.player.pushCharge += dt;
+        if (this.player.pushCharge >= 0.09) {
+          const res = this.tryPushBarge(pushedBarge, pushDx, pushDy);
+          this.player.pushCharge = 0;
+          this.player.pushCooldown = 0.22;
+          if (res.ok) {
+            events.pushed = true;
+            events.moored = res.moored;
+          } else {
+            events.blockedReason = res.reason;
+          }
+        }
+      } else {
+        this.player.pushTargetId = pushedBarge.id;
+        this.player.pushCharge = dt;
+      }
+    } else if (!pushedBarge) {
+      this.player.pushCharge = 0;
+      this.player.pushTargetId = null;
+    }
+
     this.player.moving = true;
     this.player.walkPhase += dt * 11;
 
@@ -130,6 +268,8 @@ export class GameEngine {
     } else {
       this.player.facing = dy > 0 ? 'down' : 'up';
     }
+
+    return events;
   }
 
   getPlayerTile() {
@@ -290,6 +430,7 @@ export class GameEngine {
         blightSeverity: t.blightSeverity,
         blightWarning: t.blightWarning,
         manualMist: t.manualMist,
+        barge: this.getBargeAt(x, y),
       };
     });
 
@@ -304,6 +445,10 @@ export class GameEngine {
       dest.blightSeverity = src.blightSeverity;
       dest.blightWarning = src.blightWarning;
       dest.manualMist = src.manualMist;
+      if (src.barge) {
+        src.barge.x = coords[i].x;
+        src.barge.y = coords[i].y;
+      }
     }
 
     this.ap -= 1;
@@ -343,6 +488,7 @@ export class GameEngine {
     const def = PLANTS[plantId];
     if (!tile || !def) return { ok: false, reason: 'Invalid bed.' };
     if (tile.isCistern) return { ok: false, reason: 'Cannot plant inside a Stone Cistern.' };
+    if (this.getBargeAt(x, y)) return { ok: false, reason: 'A Heavy Barge occupies this bed.' };
     if (tile.plant) return { ok: false, reason: 'Bed already holds a specimen.' };
     if (tile.lantern) return { ok: false, reason: 'Bed holds a Steam Lantern.' };
     if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
@@ -391,6 +537,7 @@ export class GameEngine {
 
     if (toolId === 'steam_lantern') {
       if (tile.lantern) return { ok: false, reason: 'Steam Lantern already installed here.' };
+      if (this.getBargeAt(x, y)) return { ok: false, reason: 'Push the Heavy Barge off this bed first.' };
       if (tile.plant) return { ok: false, reason: 'Clear the specimen before placing a Lantern.' };
       if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
       if (this.brass < tool.costBrass) return { ok: false, reason: `Need ${tool.costBrass} Brass.` };

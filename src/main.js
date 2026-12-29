@@ -214,10 +214,25 @@ function updateInspector() {
     return;
   }
 
-  elInspTitle.textContent = tile.lantern ? 'Steam Lantern Bed' : 'Conservatory Bed';
-  elInspDesc.textContent = tile.pipe
-    ? `Equipped with a Brass ${tile.pipe.kind === 'straight' ? 'Aqueduct' : 'Elbow'} (${tile.pipeWet ? 'Flowing' : 'Dry'}).`
-    : 'Stone planter bed. Plant specimens or route brass aqueducts across it.';
+  const barge = engine.getBargeAt(tile.x, tile.y);
+  if (barge) {
+    elInspTitle.textContent = barge.name;
+    elInspDesc.textContent = barge.moored
+      ? `Moored on a Brass Plinth (${barge.cargo}). Permanently anchored for the Exhibition.`
+      : `Heavy conservatory barge (${barge.cargo}). Walk into its side with WASD/Arrows to push it onto an ⚓ Mooring Plinth, or rotate it with a Capstan!`;
+    elInspClimate.classList.remove('hidden');
+  } else {
+    elInspTitle.textContent = tile.lantern
+      ? 'Steam Lantern Bed'
+      : tile.isMooring
+      ? 'Brass Mooring Plinth'
+      : 'Conservatory Bed';
+    elInspDesc.textContent = tile.pipe
+      ? `Equipped with a Brass ${tile.pipe.kind === 'straight' ? 'Aqueduct' : 'Elbow'} (${tile.pipeWet ? 'Flowing' : 'Dry'}).`
+      : tile.isMooring
+      ? 'Push a Heavy Barge onto this ⚓ plinth for +15 Prestige & +2 Brass.'
+      : 'Stone planter bed. Plant specimens or route brass aqueducts across it.';
+  }
 
   elInspClimate.classList.remove('hidden');
   elChipLight.textContent = tile.sunlit
@@ -494,6 +509,7 @@ function showGuideModal() {
     <p>Cultivate rare specimens inside the Royal Glass Conservatory and reach <strong>100 Prestige</strong> within <strong>12 Cycles</strong>.</p>
     <ul>
       <li><strong>Botanist Movement:</strong> Walk across the conservatory floor with <strong>Arrow Keys</strong> or <strong>W A S D</strong>.</li>
+      <li><strong>Heavy Barges:</strong> Push the heavy iron-and-brass barges through the conservatory onto <strong>⚓ Brass Mooring Plinths</strong> (+15 Prestige, +2 Brass), or swing them around with <strong>Brass Capstans</strong>!</li>
       <li><strong>Brass Capstans:</strong> Click any of the 4 brass hubs on the floor to rotate its 2×2 platform of planter beds and aqueducts 90° (right-click for counter-clockwise).</li>
       <li><strong>Roof Sun-Prisms:</strong> Shift the West &amp; East Prisms at the top of the glasshouse to steer golden sunbeams. Your <strong>1st prism shift each cycle is free</strong>!</li>
       <li><strong>Aqueducts &amp; Cisterns:</strong> Route brass pipes from the Stone Cisterns to hydrate adjacent beds.</li>
@@ -562,10 +578,21 @@ function loop(now) {
     if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) dx += 1;
     if (keysDown.has('ArrowUp') || keysDown.has('KeyW')) dy -= 1;
     if (keysDown.has('ArrowDown') || keysDown.has('KeyS')) dy += 1;
-    engine.movePlayer(dx, dy, dt);
+    const moveRes = engine.movePlayer(dx, dy, dt);
+    if (moveRes.moored) {
+      audio.playBargeMoor();
+      showToast('Barge Moored! +15 Prestige & +2 Brass');
+      updateHUD();
+    } else if (moveRes.pushed) {
+      audio.playBargePush();
+    } else if (moveRes.blockedReason) {
+      showToast(moveRes.blockedReason);
+    }
   } else {
     engine.movePlayer(0, 0, dt);
   }
+
+  engine.updateAnimations(dt);
 
   renderer.draw(now);
   requestAnimationFrame(loop);

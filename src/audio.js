@@ -74,6 +74,17 @@ class ConservatoryAudio {
   playError() {
     this.playTone(160, 0.14, 'sawtooth', 0.04, 0);
   }
+
+  playBargePush() {
+    this.playTone(110, 0.14, 'triangle', 0.11, 0);
+    this.playTone(85, 0.18, 'sine', 0.1, 0.05);
+  }
+
+  playBargeMoor() {
+    this.playTone(330, 0.16, 'triangle', 0.08, 0);
+    this.playTone(440, 0.2, 'sine', 0.08, 0.07);
+    this.playTone(659.25, 0.28, 'sine', 0.08, 0.14);
+  }
 }
 
 export const audio = new ConservatoryAudio();

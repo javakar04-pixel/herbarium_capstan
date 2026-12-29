@@ -102,10 +102,13 @@ export class ConservatoryRenderer {
     // 6. Capstan Brass Hubs (drawn above tile corners)
     this.drawCapstanHubs(ctx, t);
 
-    // 7. Player Botanist Character
+    // 7. Heavy Botanical Barges
+    this.drawBarges(ctx, t);
+
+    // 8. Player Botanist Character
     this.drawPlayer(ctx, t);
 
-    // 8. Ambient Floating Pollen & Dew Motes
+    // 9. Ambient Floating Pollen & Dew Motes
     this.drawMotes(ctx, w, h, weather, t);
   }
 
@@ -298,6 +301,11 @@ export class ConservatoryRenderer {
     // Cistern Fountain
     if (tile.isCistern) {
       this.drawCistern(ctx, px + s / 2, py + s / 2, s * 0.36, t);
+    }
+
+    // Brass Mooring Plinth
+    if (tile.isMooring) {
+      this.drawMooringPlinth(ctx, bx, by, bs, t);
     }
 
     // Brass Aqueduct Pipe
@@ -652,6 +660,84 @@ export class ConservatoryRenderer {
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  drawMooringPlinth(ctx, bx, by, bs, t) {
+    const pulse = 0.6 + 0.3 * Math.sin(t * 2.5);
+    ctx.save();
+    ctx.strokeStyle = `rgba(242, 207, 126, ${pulse})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    this.roundRect(ctx, bx + 5, by + 5, bs - 10, bs - 10, 6);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(242, 207, 126, ${0.45 * pulse})`;
+    ctx.font = `${Math.max(13, Math.floor(bs * 0.28))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚓', bx + bs / 2, by + bs / 2);
+    ctx.restore();
+  }
+
+  drawBarges(ctx, t) {
+    const s = this.tileSize;
+    for (const b of this.engine.barges) {
+      const px = this.boardX + b.drawX * s;
+      const py = this.boardY + b.drawY * s;
+      const pad = Math.max(6, s * 0.11);
+      const bw = s - pad * 2;
+      const bh = s - pad * 2;
+      const bx = px + pad;
+      const by = py + pad;
+
+      ctx.save();
+
+      // Heavy shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      this.roundRect(ctx, bx + 2, by + 4, bw, bh, 7);
+      ctx.fill();
+
+      // Iron & brass hull
+      const hullGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+      hullGrad.addColorStop(0, b.moored ? '#5c4b22' : '#3a4642');
+      hullGrad.addColorStop(1, b.moored ? '#332810' : '#1e2623');
+      ctx.fillStyle = hullGrad;
+      ctx.strokeStyle = b.moored ? '#ffe28a' : '#d4a84b';
+      ctx.lineWidth = b.moored ? 2.5 : 2;
+      this.roundRect(ctx, bx, by, bw, bh, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      // Wooden deck planks & brass corner rivets
+      ctx.strokeStyle = 'rgba(212, 168, 75, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(bx + 5, by + bh * 0.35);
+      ctx.lineTo(bx + bw - 5, by + bh * 0.35);
+      ctx.moveTo(bx + 5, by + bh * 0.65);
+      ctx.lineTo(bx + bw - 5, by + bh * 0.65);
+      ctx.stroke();
+
+      // Cargo crate / urn in center
+      ctx.fillStyle = b.id === 'barge_west' ? '#9e7030' : '#3c8570';
+      ctx.strokeStyle = '#f2cf7e';
+      ctx.lineWidth = 1.2;
+      this.roundRect(ctx, bx + bw * 0.22, by + bh * 0.22, bw * 0.56, bh * 0.56, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Moored emblem
+      if (b.moored) {
+        ctx.fillStyle = '#ffe28a';
+        ctx.font = `bold ${Math.max(10, Math.floor(s * 0.2))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('✿', bx + bw / 2, by + bh / 2);
+      }
 
       ctx.restore();
     }

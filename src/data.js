@@ -19,6 +19,12 @@ export const CISTERNS = [
   { x: 7, y: 2 },
 ];
 
+// Brass Mooring Plinths where Heavy Barges are delivered for Exhibition Prestige
+export const MOORING_PLINTHS = [
+  { x: 1, y: 4 },
+  { x: 6, y: 4 },
+];
+
 export const WEATHER_SCHEDULE = [
   { id: 'morning', name: 'Morning Sun', icon: '🌤', sunStrength: 1, frost: false, desc: 'Gentle angled sunbeams warm the glasshouse.' },
   { id: 'noon', name: 'High Noon', icon: '☀', sunStrength: 2, frost: false, desc: 'Intense golden rays energize Sun-Orchids.' },
