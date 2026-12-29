@@ -68,10 +68,30 @@ function syncAudioUI() {
 }
 
 let selectedLevel = 1;
+let level2Unlocked = false;
+try {
+  level2Unlocked = localStorage.getItem('herbarium_capstan_l2_unlocked') === '1';
+} catch {
+  level2Unlocked = false;
+}
+
+function unlockLevel2() {
+  level2Unlocked = true;
+  try {
+    localStorage.setItem('herbarium_capstan_l2_unlocked', '1');
+  } catch {
+    // ignore storage errors
+  }
+  syncLevelButtons();
+}
 
 function syncLevelButtons() {
-  document.getElementById('btn-lvl-1').classList.toggle('active', selectedLevel === 1);
-  document.getElementById('btn-lvl-2').classList.toggle('active', selectedLevel === 2);
+  const b1 = document.getElementById('btn-lvl-1');
+  const b2 = document.getElementById('btn-lvl-2');
+  b1.classList.toggle('active', selectedLevel === 1);
+  b2.classList.toggle('active', selectedLevel === 2);
+  b2.classList.toggle('locked', !level2Unlocked);
+  b2.textContent = level2Unlocked ? 'Level 2: Royal Conservatory' : '🔒 Level 2: Royal Conservatory';
 }
 
 function restartConservatory(level = selectedLevel) {
@@ -487,6 +507,11 @@ document.getElementById('btn-lvl-1').addEventListener('click', () => {
 });
 
 document.getElementById('btn-lvl-2').addEventListener('click', () => {
+  if (!level2Unlocked) {
+    audio.playError();
+    showToast('Complete Level 1: Training Room to unlock Level 2!');
+    return;
+  }
   selectedLevel = 2;
   syncLevelButtons();
   engine.reset(2);
@@ -712,31 +737,40 @@ function showGuideModal() {
 function showEndModal(outcome) {
   const isWin = outcome === 'victory';
   const isTraining = engine.level === 1;
-  modalBody.innerHTML = `
-    <h2>${
-      isWin
-        ? isTraining
-          ? '✿ Training Room Complete!'
-          : '✿ Royal Exhibition Triumph!'
-        : '❖ Conservatory Compromised'
-    }</h2>
-    <p>${
-      isWin
-        ? isTraining
-          ? `You mastered the Capstan puzzles in the <strong>Conservatory Training Room</strong> with <strong>${engine.prestige} Prestige</strong>!`
-          : `Your glasshouse dazzled the Royal Botanical Society with <strong>${engine.prestige} Prestige</strong> in Cycle ${engine.cycle}!`
-        : `The exhibition concluded at Cycle ${engine.cycle} with <strong>${engine.prestige} Prestige</strong> and ${engine.integrity} Glass Integrity.`
-    }</p>
-    <div class="modal-actions">
-      ${
-        isWin && isTraining
-          ? '<button id="btn-next-level" class="primary-btn">Proceed to Level 2: Royal Conservatory →</button>'
-          : ''
-      }
-      <button id="btn-restart" class="${isWin && isTraining ? 'action-btn' : 'primary-btn'}">Replay Level ${engine.level}</button>
-      ${isWin && !isTraining ? '<button id="btn-endless" class="action-btn">Continue Endless Mode</button>' : ''}
-    </div>
-  `;
+  if (isWin && isTraining) {
+    unlockLevel2();
+  }
+
+  modalBody.innerHTML = isWin && isTraining
+    ? `
+      <div class="appreciation-card">
+        <div class="appreciation-seal">✿ ⚙ ✿</div>
+        <h3>Royal Botanical Society — Certificate of Appreciation</h3>
+        <p>With gratitude for your steady hand at the Capstans and mastery of the Training Room, <strong>Level 2: Royal Botanical Conservatory</strong> is now <strong>unlocked</strong>!</p>
+        <div class="appreciation-stats">
+          <span>✿ Prestige: <strong>${engine.prestige}</strong></span>
+          <span>◷ Cycles Used: <strong>${engine.cycle}</strong></span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-next-level" class="primary-btn">Move to Level 2 →</button>
+        <button id="btn-home-page" class="action-btn">Home Page</button>
+        <button id="btn-restart" class="action-btn">Replay Level 1</button>
+      </div>
+    `
+    : `
+      <h2>${isWin ? '✿ Royal Exhibition Triumph!' : '❖ Conservatory Compromised'}</h2>
+      <p>${
+        isWin
+          ? `Your glasshouse dazzled the Royal Botanical Society with <strong>${engine.prestige} Prestige</strong> in Cycle ${engine.cycle}!`
+          : `The exhibition concluded at Cycle ${engine.cycle} with <strong>${engine.prestige} Prestige</strong> and ${engine.integrity} Glass Integrity.`
+      }</p>
+      <div class="modal-actions">
+        <button id="btn-restart" class="primary-btn">Replay Level ${engine.level}</button>
+        <button id="btn-home-page" class="action-btn">Home Page</button>
+        ${isWin && !isTraining ? '<button id="btn-endless" class="action-btn">Continue Endless Mode</button>' : ''}
+      </div>
+    `;
   modalOverlay.classList.remove('hidden');
   const btnNext = document.getElementById('btn-next-level');
   if (btnNext) {
@@ -744,6 +778,11 @@ function showEndModal(outcome) {
       restartConservatory(2);
     });
   }
+  document.getElementById('btn-home-page').addEventListener('click', () => {
+    modalOverlay.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+    syncLevelButtons();
+  });
   document.getElementById('btn-restart').addEventListener('click', () => {
     restartConservatory(engine.level);
   });
@@ -762,6 +801,7 @@ function showEndModal(outcome) {
 window.addEventListener('resize', () => renderer.resize());
 buildPalettes();
 renderer.resize();
+syncLevelButtons();
 syncAudioUI();
 updateHUD();
 

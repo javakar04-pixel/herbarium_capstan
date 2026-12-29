@@ -688,6 +688,43 @@ html, body {
   color: var(--brass-bright);
 }
 
+.level-pill.locked {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.appreciation-card {
+  background: linear-gradient(180deg, rgba(24, 58, 48, 0.95), rgba(14, 34, 29, 0.98));
+  border: 1.5px solid var(--brass);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin: 10px 0 14px;
+  text-align: center;
+  box-shadow: inset 0 0 0 1px rgba(242, 207, 126, 0.18);
+}
+
+.appreciation-seal {
+  font-size: 1.8rem;
+  color: var(--brass-bright);
+  margin-bottom: 6px;
+}
+
+.appreciation-card h3 {
+  font-family: Georgia, "Palatino Linotype", serif;
+  color: var(--brass-bright);
+  font-size: 1.05rem;
+  margin-bottom: 6px;
+}
+
+.appreciation-stats {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--parchment);
+}
+
 .start-menu {
   display: flex;
   flex-direction: column;
