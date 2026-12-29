@@ -445,8 +445,22 @@ document.getElementById('modal-close').addEventListener('click', () => {
   modalOverlay.classList.add('hidden');
 });
 
-// Keyboard shortcuts
+const keysDown = new Set();
+const MOVE_CODES = new Set([
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+  'KeyA', 'KeyD', 'KeyW', 'KeyS',
+]);
+
+// Keyboard shortcuts & character movement
 window.addEventListener('keydown', (e) => {
+  if (MOVE_CODES.has(e.code)) {
+    keysDown.add(e.code);
+    if (modalOverlay.classList.contains('hidden') && startScreen.classList.contains('hidden')) {
+      e.preventDefault();
+    }
+    return;
+  }
+
   if (
     e.code === 'Space' &&
     modalOverlay.classList.contains('hidden') &&
@@ -466,11 +480,20 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+window.addEventListener('keyup', (e) => {
+  keysDown.delete(e.code);
+});
+
+window.addEventListener('blur', () => {
+  keysDown.clear();
+});
+
 function showGuideModal() {
   modalBody.innerHTML = `
     <h2>Botanical Field Guide — Herbarium Capstan</h2>
     <p>Cultivate rare specimens inside the Royal Glass Conservatory and reach <strong>100 Prestige</strong> within <strong>12 Cycles</strong>.</p>
     <ul>
+      <li><strong>Botanist Movement:</strong> Walk across the conservatory floor with <strong>Arrow Keys</strong> or <strong>W A S D</strong>.</li>
       <li><strong>Brass Capstans:</strong> Click any of the 4 brass hubs on the floor to rotate its 2×2 platform of planter beds and aqueducts 90° (right-click for counter-clockwise).</li>
       <li><strong>Roof Sun-Prisms:</strong> Shift the West &amp; East Prisms at the top of the glasshouse to steer golden sunbeams. Your <strong>1st prism shift each cycle is free</strong>!</li>
       <li><strong>Aqueducts &amp; Cisterns:</strong> Route brass pipes from the Stone Cisterns to hydrate adjacent beds.</li>
@@ -527,7 +550,23 @@ renderer.resize();
 syncAudioUI();
 updateHUD();
 
+let lastTime = performance.now();
 function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (modalOverlay.classList.contains('hidden') && startScreen.classList.contains('hidden')) {
+    let dx = 0;
+    let dy = 0;
+    if (keysDown.has('ArrowLeft') || keysDown.has('KeyA')) dx -= 1;
+    if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) dx += 1;
+    if (keysDown.has('ArrowUp') || keysDown.has('KeyW')) dy -= 1;
+    if (keysDown.has('ArrowDown') || keysDown.has('KeyS')) dy += 1;
+    engine.movePlayer(dx, dy, dt);
+  } else {
+    engine.movePlayer(0, 0, dt);
+  }
+
   renderer.draw(now);
   requestAnimationFrame(loop);
 }

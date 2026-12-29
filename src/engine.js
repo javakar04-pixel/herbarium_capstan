@@ -51,6 +51,14 @@ export class GameEngine {
     this.gameOver = null; // null | 'victory' | 'defeat'
     this.logs = [];
     this.spinAnim = null; // { capstanId, dir, startTime, duration }
+    this.player = {
+      x: 3.5,
+      y: 3.5,
+      facing: 'down',
+      moving: false,
+      walkPhase: 0,
+      speed: 3.4, // tiles per second
+    };
 
     this.grid = [];
     for (let y = 0; y < GRID_ROWS; y++) {
@@ -101,6 +109,33 @@ export class GameEngine {
   getTile(x, y) {
     if (!this.inBounds(x, y)) return null;
     return this.grid[y][x];
+  }
+
+  movePlayer(dx, dy, dt) {
+    if (dx === 0 && dy === 0) {
+      this.player.moving = false;
+      return;
+    }
+    const len = Math.hypot(dx, dy);
+    const nx = dx / len;
+    const ny = dy / len;
+
+    this.player.x = Math.max(0.32, Math.min(GRID_COLS - 0.32, this.player.x + nx * this.player.speed * dt));
+    this.player.y = Math.max(0.32, Math.min(GRID_ROWS - 0.32, this.player.y + ny * this.player.speed * dt));
+    this.player.moving = true;
+    this.player.walkPhase += dt * 11;
+
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      this.player.facing = dx > 0 ? 'right' : 'left';
+    } else {
+      this.player.facing = dy > 0 ? 'down' : 'up';
+    }
+  }
+
+  getPlayerTile() {
+    const tx = Math.floor(this.player.x);
+    const ty = Math.floor(this.player.y);
+    return this.getTile(tx, ty);
   }
 
   getWeather(offset = 0) {

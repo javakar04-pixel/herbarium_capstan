@@ -102,7 +102,10 @@ export class ConservatoryRenderer {
     // 6. Capstan Brass Hubs (drawn above tile corners)
     this.drawCapstanHubs(ctx, t);
 
-    // 7. Ambient Floating Pollen & Dew Motes
+    // 7. Player Botanist Character
+    this.drawPlayer(ctx, t);
+
+    // 8. Ambient Floating Pollen & Dew Motes
     this.drawMotes(ctx, w, h, weather, t);
   }
 
@@ -652,6 +655,107 @@ export class ConservatoryRenderer {
 
       ctx.restore();
     }
+  }
+
+  drawPlayer(ctx, t) {
+    const p = this.engine.player;
+    if (!p) return;
+    const s = this.tileSize;
+    const px = this.boardX + p.x * s;
+    const py = this.boardY + p.y * s;
+    const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.5 : Math.sin(t * 2.2) * 0.8;
+    const stride = p.moving ? Math.sin(p.walkPhase) * 3.5 : 0;
+
+    ctx.save();
+
+    // Subtle highlight on current bed under player
+    const gx = Math.floor(p.x);
+    const gy = Math.floor(p.y);
+    if (gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS) {
+      ctx.strokeStyle = 'rgba(242, 207, 126, 0.38)';
+      ctx.lineWidth = 1.5;
+      this.roundRect(
+        ctx,
+        this.boardX + gx * s + 5,
+        this.boardY + gy * s + 5,
+        s - 10,
+        s - 10,
+        6
+      );
+      ctx.stroke();
+    }
+
+    // Drop shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(px, py + s * 0.19, s * 0.17, s * 0.08, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(px, py - bob);
+
+    // Boots
+    ctx.fillStyle = '#3b2616';
+    ctx.beginPath();
+    ctx.arc(-4 + stride * 0.5, s * 0.14, 3.5, 0, Math.PI * 2);
+    ctx.arc(4 - stride * 0.5, s * 0.14, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Emerald Botanist Coat
+    ctx.fillStyle = '#246b53';
+    ctx.strokeStyle = '#d4a84b';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, s * 0.03, s * 0.15, s * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass Pocket Lantern (held on facing side)
+    const lx = p.facing === 'left' ? -s * 0.16 : p.facing === 'right' ? s * 0.16 : s * 0.13;
+    const ly = p.facing === 'up' ? -s * 0.04 : s * 0.05;
+    const lanternGlow = ctx.createRadialGradient(lx, ly, 1, lx, ly, s * 0.22);
+    lanternGlow.addColorStop(0, 'rgba(255, 220, 120, 0.55)');
+    lanternGlow.addColorStop(1, 'rgba(255, 200, 90, 0)');
+    ctx.fillStyle = lanternGlow;
+    ctx.beginPath();
+    ctx.arc(lx, ly, s * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffe082';
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = '#f2d3b3';
+    ctx.beginPath();
+    ctx.arc(0, -s * 0.09, s * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Botanist Wide-Brim Hat & Brass Goggle Band
+    ctx.fillStyle = '#7d5a2b';
+    ctx.strokeStyle = '#f2cf7e';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -s * 0.13, s * 0.16, s * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#5c411d';
+    ctx.beginPath();
+    ctx.arc(0, -s * 0.15, s * 0.085, Math.PI, 0);
+    ctx.fill();
+
+    // Facing eyes (unless facing up)
+    if (p.facing !== 'up') {
+      const ex = p.facing === 'left' ? -2.5 : p.facing === 'right' ? 2.5 : 0;
+      ctx.fillStyle = '#1b2823';
+      ctx.beginPath();
+      ctx.arc(-2.6 + ex, -s * 0.085, 1.3, 0, Math.PI * 2);
+      ctx.arc(2.6 + ex, -s * 0.085, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   drawMotes(ctx, w, h, weather, t) {
