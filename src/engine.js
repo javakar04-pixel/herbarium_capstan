@@ -41,7 +41,7 @@ export class GameEngine {
   reset(level = 1) {
     this.level = level;
     this.levelName = level === 1 ? 'Conservatory Training Room' : 'Royal Botanical Conservatory';
-    this.targetPrestige = level === 1 ? 25 : TARGET_PRESTIGE;
+    this.targetPrestige = level === 1 ? 35 : TARGET_PRESTIGE;
     this.cycle = 1;
     this.prestige = 0;
     this.dew = 6;
@@ -58,7 +58,7 @@ export class GameEngine {
     this.logs = [];
     this.spinAnim = null; // { capstanId, dir, startTime, duration }
     this.player = {
-      x: 3.5,
+      x: 2.5,
       y: 5.5,
       facing: 'up',
       moving: false,
@@ -70,9 +70,10 @@ export class GameEngine {
     };
 
     if (level === 1) {
-      // Level 1: Conservatory Training Room — 2 simple Capstan puzzles, no sentries
+      // Level 1: Conservatory Training Room — Capstan & Barge Alignment Challenges
       this.barges = [
-        { id: 'barge_west', name: 'Training Ore Barge', x: 3, y: 4, drawX: 3, drawY: 4, moored: false, cargo: 'Training Ballast' },
+        { id: 'barge_west', name: 'Training Ore Barge', x: 3, y: 5, drawX: 3, drawY: 5, moored: false, cargo: 'Training Ballast' },
+        { id: 'barge_east', name: 'Training Urn Barge', x: 6, y: 3, drawX: 6, drawY: 3, moored: false, cargo: 'Training Urns' },
       ];
       this.sentries = [];
     } else {
@@ -160,7 +161,7 @@ export class GameEngine {
     if (level === 1) {
       // Puzzle 1: Spin West Capstan CW to swing Sun-Orchid at (2, 2) to (1, 2) next to Cistern & Sunbeam
       this.grid[2][2].plant = { id: 'sun_orchid', growth: 1, health: 2, maxHealth: 2 };
-      // Puzzle 2: Crank Flora Ratchet at (0, 4) to reel Training Barge from (3, 4) onto (1, 4)
+      // Puzzle 2: Align Training Ore Barge from (3, 5) onto row 4 via South Capstan CW (or push Up), then crank Flora Ratchet at (0, 4)
       this.grid[4][0].floraCapstan = {
         notches: 0,
         angle: 0,
@@ -170,9 +171,10 @@ export class GameEngine {
         cableTimer: 0,
       };
       this.recomputeMicroclimate();
-      this.addLog('Level 1: Conservatory Training Room — Reach 25 Prestige!', 'good');
-      this.addLog('Puzzle 1: Spin West Capstan to align the aqueduct & Sun-Orchid.', 'info');
-      this.addLog('Puzzle 2: Crank the Flora Ratchet at (1, 5) to moor the Training Barge.', 'info');
+      this.addLog('Level 1: Conservatory Training Room — Reach 35 Prestige!', 'good');
+      this.addLog('Challenge 1: Spin West Capstan to align the Sun-Orchid with Cistern & Sun.', 'info');
+      this.addLog('Challenge 2: Spin South Capstan (or push Up) to align Ore Barge on Row 5, then reel it with the Flora Ratchet.', 'info');
+      this.addLog('Challenge 3: Push the East Urn Barge at (7, 4) South onto the ⚓ Plinth.', 'info');
     } else {
       // Level 2: Full Royal Botanical Conservatory
       this.grid[2][1].pipe = { kind: 'straight', rot: 0 };
