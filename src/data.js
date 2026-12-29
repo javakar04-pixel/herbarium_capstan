@@ -40,6 +40,13 @@ export const WEATHER_SCHEDULE = [
   { id: 'frost', name: 'Frost Night', icon: '❄', sunStrength: 0, frost: true, desc: 'No sun! Outer panes chill unless warmed.' },
 ];
 
+export const CURRENT_SCHEDULE = [
+  { id: 'east', name: 'Eastward', icon: '→', dx: 1, dy: 0, rows: [1, 4], cols: null },
+  { id: 'south', name: 'Southward', icon: '↓', dx: 0, dy: 1, rows: null, cols: [2, 5] },
+  { id: 'west', name: 'Westward', icon: '←', dx: -1, dy: 0, rows: [1, 4], cols: null },
+  { id: 'north', name: 'Northward', icon: '↑', dx: 0, dy: -1, rows: null, cols: [2, 5] },
+];
+
 export const PLANTS = {
   sun_orchid: {
     id: 'sun_orchid',

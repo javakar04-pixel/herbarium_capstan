@@ -162,6 +162,11 @@ function updateHUD() {
   elBrassVal.textContent = `${engine.brass}`;
   elIntegrityVal.textContent = `${engine.integrity} / ${engine.maxIntegrity}`;
 
+  const cur = engine.getCurrent(0);
+  const nextCur = engine.getCurrent(1);
+  document.getElementById('current-val').textContent = `${cur.icon} ${cur.name}`;
+  document.getElementById('current-next').textContent = `Next: ${nextCur.icon} ${nextCur.name}`;
+
   elPrismWestLabel.textContent = PRISM_POSITIONS[engine.prismWest].label;
   elPrismEastLabel.textContent = PRISM_POSITIONS[engine.prismEast].label;
 
@@ -244,7 +249,11 @@ function updateInspector() {
       ? '☀ High Sun'
       : '🌤 Sunbeam'
     : '🌙 Shaded';
-  elChipWater.textContent = tile.moist ? '💧 Moist' : '🏜 Dry';
+  elChipWater.textContent = tile.current
+    ? `🌊 ${tile.current.icon} ${tile.current.name}`
+    : tile.moist
+    ? '💧 Moist'
+    : '🏜 Dry';
   elChipWarmth.textContent = tile.frosted ? '❄ Frosted' : tile.warm ? '🔥 Warm' : '🌡 Mild';
   elChipBlight.textContent = tile.blight
     ? '☣ Blighted'
@@ -561,6 +570,7 @@ function showGuideModal() {
     <ul>
       <li><strong>Botanist Movement &amp; [E] Switches:</strong> Walk across the conservatory floor with <strong>Arrow Keys</strong> or <strong>W A S D</strong>. Stand near a brass floor switch or Flora Ratchet and press <strong>E</strong> to activate it!</li>
       <li><strong>Heavy Barges &amp; Flora Ratchets:</strong> Push heavy barges onto <strong>⚓ Brass Mooring Plinths</strong> (+15 Prestige, +2 Brass), or click a <strong>☸ Pressed Flora Ratchet</strong> machine to crank its pawl and reel in any aligned barge!</li>
+      <li><strong>Shifting Water Currents:</strong> Currents shift each cycle (→ ↓ ← ↑). Pushing a barge <em>with</em> a current surges it 2 tiles; pushing upstream is blocked without a Flora Ratchet, and unmoored barges drift 1 tile on cycle advance.</li>
       <li><strong>Brass Capstans:</strong> Click any of the 4 brass hubs on the floor to rotate its 2×2 platform of planter beds and aqueducts 90° (right-click for counter-clockwise).</li>
       <li><strong>Roof Sun-Prisms:</strong> Shift the West &amp; East Prisms at the top of the glasshouse to steer golden sunbeams. Your <strong>1st prism shift each cycle is free</strong>!</li>
       <li><strong>Aqueducts &amp; Cisterns:</strong> Route brass pipes from the Stone Cisterns to hydrate adjacent beds.</li>

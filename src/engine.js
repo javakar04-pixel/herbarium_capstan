@@ -9,6 +9,7 @@ import {
   CISTERNS,
   MOORING_PLINTHS,
   WEATHER_SCHEDULE,
+  CURRENT_SCHEDULE,
   PLANTS,
   TOOLS,
   PRISM_POSITIONS,
@@ -95,6 +96,7 @@ export class GameEngine {
           pipeWet: false,
           warm: false,
           frosted: false,
+          current: null,
         });
       }
       this.grid.push(row);
@@ -155,10 +157,7 @@ export class GameEngine {
     return false;
   }
 
-  tryPushBarge(barge, pdx, pdy) {
-    if (barge.moored) return { ok: false, reason: 'Barge is already moored on a plinth.' };
-    const nx = barge.x + pdx;
-    const ny = barge.y + pdy;
+  isBargeTileClear(nx, ny) {
     const dest = this.getTile(nx, ny);
     if (!dest) return { ok: false, reason: 'Conservatory wall blocks the barge.' };
     if (dest.isCistern) return { ok: false, reason: 'Stone Cistern blocks the barge.' };
@@ -166,11 +165,34 @@ export class GameEngine {
     if (dest.plant) return { ok: false, reason: 'Specimen bed blocks the barge.' };
     if (dest.lantern) return { ok: false, reason: 'Steam Lantern blocks the barge.' };
     if (dest.floraCapstan) return { ok: false, reason: 'Flora Ratchet Capstan blocks the barge.' };
+    return { ok: true, dest };
+  }
+
+  tryPushBarge(barge, pdx, pdy, options = {}) {
+    if (barge.moored) return { ok: false, reason: 'Barge is already moored on a plinth.' };
+
+    const curTile = this.getTile(barge.x, barge.y);
+    const cur = curTile ? curTile.current : null;
+
+    // Resisting an active water current
+    if (cur && !options.fromCurrent && !options.byRatchet) {
+      if (pdx === -cur.dx && pdy === -cur.dy) {
+        return {
+          ok: false,
+          reason: `Strong ${cur.name} current resists pushing upstream! Use a Flora Ratchet or wait for shift.`,
+        };
+      }
+    }
+
+    const nx = barge.x + pdx;
+    const ny = barge.y + pdy;
+    const check = this.isBargeTileClear(nx, ny);
+    if (!check.ok) return check;
 
     barge.x = nx;
     barge.y = ny;
 
-    if (dest.isMooring) {
+    if (check.dest.isMooring) {
       barge.moored = true;
       this.prestige += 15;
       this.brass += 2;
@@ -179,7 +201,28 @@ export class GameEngine {
       return { ok: true, moored: true };
     }
 
-    return { ok: true, moored: false };
+    // Riding WITH the current grants +1 momentum tile
+    let surged = false;
+    if (cur && !options.fromCurrent && pdx === cur.dx && pdy === cur.dy) {
+      const sx = nx + pdx;
+      const sy = ny + pdy;
+      const surgeCheck = this.isBargeTileClear(sx, sy);
+      if (surgeCheck.ok) {
+        barge.x = sx;
+        barge.y = sy;
+        surged = true;
+        if (surgeCheck.dest.isMooring) {
+          barge.moored = true;
+          this.prestige += 15;
+          this.brass += 2;
+          this.addLog(`${barge.name} rode the ${cur.name} current onto a Plinth! (+15 Prestige)`, 'good');
+          this.checkVictory();
+          return { ok: true, moored: true, surged: true };
+        }
+      }
+    }
+
+    return { ok: true, moored: false, surged };
   }
 
   updateAnimations(dt) {
@@ -313,6 +356,11 @@ export class GameEngine {
     return WEATHER_SCHEDULE[idx];
   }
 
+  getCurrent(offset = 0) {
+    const idx = (this.cycle - 1 + offset) % CURRENT_SCHEDULE.length;
+    return CURRENT_SCHEDULE[idx];
+  }
+
   addLog(text, tone = 'info') {
     this.logs.unshift({ cycle: this.cycle, text, tone });
     if (this.logs.length > 35) this.logs.pop();
@@ -320,6 +368,7 @@ export class GameEngine {
 
   recomputeMicroclimate() {
     const weather = this.getWeather(0);
+    const current = this.getCurrent(0);
     const westCols = PRISM_POSITIONS[this.prismWest].cols; // 0..3
     const eastCols = PRISM_POSITIONS[this.prismEast].cols.map((c) => c + 4); // 4..7
     const sunCols = new Set([...westCols, ...eastCols]);
@@ -334,6 +383,10 @@ export class GameEngine {
         t.moist = t.isCistern || t.manualMist;
         t.warm = t.lantern;
         t.frosted = false;
+        const inCurrent =
+          !t.isCistern &&
+          ((current.rows && current.rows.includes(y)) || (current.cols && current.cols.includes(x)));
+        t.current = inCurrent ? { dx: current.dx, dy: current.dy, name: current.name, icon: current.icon } : null;
       }
     }
 
@@ -676,7 +729,7 @@ export class GameEngine {
 
     const stepX = Math.sign(x - targetBarge.x);
     const stepY = Math.sign(y - targetBarge.y);
-    const pullRes = this.tryPushBarge(targetBarge, stepX, stepY);
+    const pullRes = this.tryPushBarge(targetBarge, stepX, stepY, { byRatchet: true });
     if (!pullRes.ok) {
       return pullRes;
     }
@@ -898,6 +951,21 @@ export class GameEngine {
     this.prestige += prestigeGained;
     this.dew += dewGained;
     this.brass += brassGained;
+
+    // 5. Shifting water currents drift unmoored Heavy Barges
+    for (const b of this.barges) {
+      if (b.moored) continue;
+      const bt = this.getTile(b.x, b.y);
+      if (bt && bt.current) {
+        const drift = this.tryPushBarge(b, bt.current.dx, bt.current.dy, { fromCurrent: true });
+        if (drift.ok) {
+          this.addLog(
+            `${bt.current.icon} ${bt.current.name} current drifted ${b.name} to (${b.x + 1}, ${b.y + 1}).`,
+            drift.moored ? 'good' : 'info'
+          );
+        }
+      }
+    }
 
     // Clear temporary mist & advance cycle
     for (let y = 0; y < GRID_ROWS; y++) {

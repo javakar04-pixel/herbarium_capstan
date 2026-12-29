@@ -289,6 +289,11 @@ export class ConservatoryRenderer {
       ctx.fill();
     }
 
+    // Shifting Water Current Canal
+    if (tile.current) {
+      this.drawWaterCurrent(ctx, bx, by, bs, tile.current, t);
+    }
+
     // Border highlight
     ctx.lineWidth = isSelected ? 2.5 : isHovered ? 2 : 1;
     ctx.strokeStyle = isSelected
@@ -351,6 +356,39 @@ export class ConservatoryRenderer {
       }
     }
 
+    ctx.restore();
+  }
+
+  drawWaterCurrent(ctx, bx, by, bs, current, t) {
+    const cx = bx + bs / 2;
+    const cy = by + bs / 2;
+    const angle = Math.atan2(current.dy, current.dx);
+    const flow = (t * 1.4) % 1;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(54, 175, 212, 0.14)';
+    this.roundRect(ctx, bx + 2, by + 2, bs - 4, bs - 4, 6);
+    ctx.fill();
+
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    // Clip to bed interior so animated chevrons glide cleanly
+    ctx.beginPath();
+    ctx.rect(-bs * 0.42, -bs * 0.36, bs * 0.84, bs * 0.72);
+    ctx.clip();
+
+    ctx.strokeStyle = 'rgba(110, 226, 250, 0.38)';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++) {
+      const ox = ((i + flow) * bs * 0.45) - bs * 0.15;
+      ctx.beginPath();
+      ctx.moveTo(ox - 5, -6);
+      ctx.lineTo(ox + 2, 0);
+      ctx.lineTo(ox - 5, 6);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
