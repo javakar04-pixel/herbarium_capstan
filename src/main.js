@@ -412,6 +412,9 @@ canvas.addEventListener('click', (e) => {
         showToast('Ratchet Reeled & Moored Barge! +15 Prestige');
       } else if (res.barge) {
         audio.playRatchet();
+      } else if (res.dispersedCloud) {
+        audio.playHarvest();
+        showToast('Dispersed Spore-Drift Cloud! +5 Prestige');
       } else {
         audio.playBrassPlace();
       }
@@ -834,6 +837,13 @@ function loop(now) {
     if (sentryRes.caught) {
       audio.playSentryAlert();
       showToast('Acoustic Sentry intercepted you!');
+      updateHUD();
+    }
+
+    const sporeRes = engine.updateSporeClouds(dt);
+    if (sporeRes.contaminated) {
+      audio.playError();
+      showToast('Spore-Drift Cloud contaminated you!');
       updateHUD();
     }
   } else {

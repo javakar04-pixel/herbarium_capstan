@@ -95,6 +95,7 @@ export class ConservatoryRenderer {
 
     // 4. Planter Beds, Pipes, Plants, Blight (with active Capstan spin animation!)
     this.drawBoardTiles(ctx, t, weather);
+    this.drawSporeDriftZones(ctx, t);
 
     // 5. Golden Sunbeams from Roof Prisms (translucent overlay)
     this.drawSunbeams(ctx, weather, t);
@@ -107,9 +108,10 @@ export class ConservatoryRenderer {
     this.drawRatchetCables(ctx, t);
     this.drawBarges(ctx, t);
 
-    // 8. Sound Ripples, Acoustic Sentries, Player Botanist & [E] Prompt
+    // 8. Sound Ripples, Acoustic Sentries, Spore-Drift Clouds, Player & [E] Prompt
     this.drawSoundRipples(ctx);
     this.drawSentries(ctx, t);
+    this.drawSporeClouds(ctx, t);
     this.drawPlayer(ctx, t);
     this.drawInteractPrompt(ctx, t);
 
@@ -1216,6 +1218,59 @@ export class ConservatoryRenderer {
         ctx.fillText('!', cx, cy - s * 0.28);
         ctx.restore();
       }
+    }
+  }
+
+  drawSporeDriftZones(ctx, t) {
+    if (!this.engine.sporeZones.length) return;
+    const s = this.tileSize;
+    const pulse = 0.55 + 0.25 * Math.sin(t * 2);
+
+    ctx.save();
+    for (const z of this.engine.sporeZones) {
+      const zx = this.boardX + z.minX * s + 2;
+      const zy = this.boardY + z.minY * s + 2;
+      const zw = (z.maxX - z.minX + 1) * s - 4;
+      const zh = (z.maxY - z.minY + 1) * s - 4;
+
+      ctx.strokeStyle = `rgba(210, 95, 175, ${0.38 * pulse})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      this.roundRect(ctx, zx, zy, zw, zh, 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawSporeClouds(ctx, t) {
+    if (!this.engine.sporeClouds.length) return;
+    const s = this.tileSize;
+
+    for (const c of this.engine.sporeClouds) {
+      const cx = this.boardX + c.x * s;
+      const cy = this.boardY + c.y * s;
+      const r = s * 0.56;
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+      grad.addColorStop(0, 'rgba(225, 85, 175, 0.45)');
+      grad.addColorStop(0.65, 'rgba(175, 50, 135, 0.22)');
+      grad.addColorStop(1, 'rgba(140, 35, 105, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swirling spore motes inside cloud
+      ctx.fillStyle = '#ff92d8';
+      for (let i = 0; i < 6; i++) {
+        const a = t * 2.2 + (i * Math.PI * 2) / 6;
+        const dist = r * (0.28 + 0.25 * Math.sin(t * 3 + i));
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 

@@ -76,6 +76,8 @@ export class GameEngine {
         { id: 'barge_east', name: 'Training Urn Barge', x: 6, y: 3, drawX: 6, drawY: 3, moored: false, cargo: 'Training Urns' },
       ];
       this.sentries = [];
+      this.sporeZones = [];
+      this.sporeClouds = [];
     } else {
       // Level 2: Spore Drift Conservatory — harder barge positions & patrolling sentries
       this.barges = [
@@ -117,6 +119,14 @@ export class GameEngine {
           targetX: 3.5,
           targetY: 1.5,
         },
+      ];
+      this.sporeZones = [
+        { id: 'zone_nw', name: 'Northwest Spore-Drift Wing', minX: 0, minY: 0, maxX: 3, maxY: 2 },
+        { id: 'zone_se', name: 'Southeast Spore-Drift Wing', minX: 4, minY: 3, maxX: 7, maxY: 5 },
+      ];
+      this.sporeClouds = [
+        { id: 'spore_nw', zoneId: 'zone_nw', x: 1.2, y: 0.8, vx: 0.55, vy: 0.35, touchCooldown: 0 },
+        { id: 'spore_se', zoneId: 'zone_se', x: 6.4, y: 4.5, vx: -0.5, vy: -0.35, touchCooldown: 0 },
       ];
     }
     this.switches = CAPSTAN_SWITCHES.map((s) => ({ ...s, flipped: false }));
@@ -410,6 +420,67 @@ export class GameEngine {
       }
     }
     return res;
+  }
+
+  updateSporeClouds(dt) {
+    const out = { contaminated: false };
+    if (!this.sporeClouds.length) return out;
+    const cur = this.getCurrent(0);
+
+    for (const c of this.sporeClouds) {
+      if (c.touchCooldown > 0) c.touchCooldown = Math.max(0, c.touchCooldown - dt);
+      const zone = this.sporeZones.find((z) => z.id === c.zoneId);
+      if (!zone) continue;
+
+      // Drift with subtle influence from active conservatory current
+      const dvx = c.vx + cur.dx * 0.18;
+      const dvy = c.vy + cur.dy * 0.18;
+      c.x += dvx * dt;
+      c.y += dvy * dt;
+
+      if (c.x < zone.minX + 0.4) {
+        c.x = zone.minX + 0.4;
+        c.vx = Math.abs(c.vx);
+      } else if (c.x > zone.maxX + 0.6) {
+        c.x = zone.maxX + 0.6;
+        c.vx = -Math.abs(c.vx);
+      }
+      if (c.y < zone.minY + 0.4) {
+        c.y = zone.minY + 0.4;
+        c.vy = Math.abs(c.vy);
+      } else if (c.y > zone.maxY + 0.6) {
+        c.y = zone.maxY + 0.6;
+        c.vy = -Math.abs(c.vy);
+      }
+
+      // Contaminate underlying bed unless Cistern or purified by Moon-Fern/Pitcher
+      const tx = Math.floor(c.x);
+      const ty = Math.floor(c.y);
+      const tile = this.getTile(tx, ty);
+      if (tile && !tile.isCistern && !tile.blight && !tile.blightWarning && !tile.manualMist) {
+        const hasPurifier =
+          tile.plant &&
+          (PLANTS[tile.plant.id].purifiesBlight || PLANTS[tile.plant.id].eatsBlight);
+        if (!hasPurifier) {
+          tile.blightWarning = true;
+        }
+      }
+
+      // Check Botanist contact
+      const pDist = Math.hypot(this.player.x - c.x, this.player.y - c.y);
+      if (pDist < 0.52 && c.touchCooldown <= 0) {
+        c.touchCooldown = 2.5;
+        if (this.dew > 0) {
+          this.dew -= 1;
+          this.addLog('Spore-Drift Cloud contaminated your satchel! (-1 Dew)', 'bad');
+        } else {
+          this.prestige = Math.max(0, this.prestige - 2);
+          this.addLog('Spore-Drift Cloud dazed you! (-2 Prestige)', 'bad');
+        }
+        out.contaminated = true;
+      }
+    }
+    return out;
   }
 
   updateAnimations(dt) {
@@ -865,14 +936,28 @@ export class GameEngine {
       tile.blightSeverity = 0;
       tile.blightWarning = false;
       tile.manualMist = true;
+
+      let dispersedCloud = false;
+      for (let i = this.sporeClouds.length - 1; i >= 0; i--) {
+        const c = this.sporeClouds[i];
+        if (Math.hypot(c.x - (x + 0.5), c.y - (y + 0.5)) <= 1.1) {
+          this.sporeClouds.splice(i, 1);
+          this.prestige += 5;
+          dispersedCloud = true;
+          this.checkVictory();
+        }
+      }
+
       this.recomputeMicroclimate();
       this.addLog(
-        hadBlight
+        dispersedCloud
+          ? `Dispersed Spore-Drift Cloud at (${x + 1}, ${y + 1})! (+5 Prestige)`
+          : hadBlight
           ? `Purged Blight & misted bed (${x + 1}, ${y + 1}).`
           : `Misted bed (${x + 1}, ${y + 1}) with warm steam.`,
         'good'
       );
-      return { ok: true };
+      return { ok: true, dispersedCloud };
     }
 
     return { ok: false, reason: 'Select a bed or tool.' };
@@ -999,6 +1084,67 @@ export class GameEngine {
       return { ...res, kind: 'flora_capstan' };
     }
     return res;
+  }
+
+  updateSporeClouds(dt) {
+    const out = { contaminated: false };
+    if (!this.sporeClouds.length) return out;
+    const cur = this.getCurrent(0);
+
+    for (const c of this.sporeClouds) {
+      if (c.touchCooldown > 0) c.touchCooldown = Math.max(0, c.touchCooldown - dt);
+      const zone = this.sporeZones.find((z) => z.id === c.zoneId);
+      if (!zone) continue;
+
+      // Drift with subtle influence from active conservatory current
+      const dvx = c.vx + cur.dx * 0.18;
+      const dvy = c.vy + cur.dy * 0.18;
+      c.x += dvx * dt;
+      c.y += dvy * dt;
+
+      if (c.x < zone.minX + 0.4) {
+        c.x = zone.minX + 0.4;
+        c.vx = Math.abs(c.vx);
+      } else if (c.x > zone.maxX + 0.6) {
+        c.x = zone.maxX + 0.6;
+        c.vx = -Math.abs(c.vx);
+      }
+      if (c.y < zone.minY + 0.4) {
+        c.y = zone.minY + 0.4;
+        c.vy = Math.abs(c.vy);
+      } else if (c.y > zone.maxY + 0.6) {
+        c.y = zone.maxY + 0.6;
+        c.vy = -Math.abs(c.vy);
+      }
+
+      // Contaminate underlying bed unless Cistern or purified by Moon-Fern/Pitcher
+      const tx = Math.floor(c.x);
+      const ty = Math.floor(c.y);
+      const tile = this.getTile(tx, ty);
+      if (tile && !tile.isCistern && !tile.blight && !tile.blightWarning && !tile.manualMist) {
+        const hasPurifier =
+          tile.plant &&
+          (PLANTS[tile.plant.id].purifiesBlight || PLANTS[tile.plant.id].eatsBlight);
+        if (!hasPurifier) {
+          tile.blightWarning = true;
+        }
+      }
+
+      // Check Botanist contact
+      const pDist = Math.hypot(this.player.x - c.x, this.player.y - c.y);
+      if (pDist < 0.52 && c.touchCooldown <= 0) {
+        c.touchCooldown = 2.5;
+        if (this.dew > 0) {
+          this.dew -= 1;
+          this.addLog('Spore-Drift Cloud contaminated your satchel! (-1 Dew)', 'bad');
+        } else {
+          this.prestige = Math.max(0, this.prestige - 2);
+          this.addLog('Spore-Drift Cloud dazed you! (-2 Prestige)', 'bad');
+        }
+        out.contaminated = true;
+      }
+    }
+    return out;
   }
 
   harvestPlant(x, y) {
