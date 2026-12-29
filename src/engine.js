@@ -1,0 +1,592 @@
+import {
+  GRID_COLS,
+  GRID_ROWS,
+  MAX_CYCLES,
+  TARGET_PRESTIGE,
+  BASE_AP,
+  CAPSTANS,
+  CISTERNS,
+  WEATHER_SCHEDULE,
+  PLANTS,
+  TOOLS,
+  PRISM_POSITIONS,
+} from './data.js';
+
+// Directions: 0=N, 1=E, 2=S, 3=W
+const DIRS = [
+  { dx: 0, dy: -1, opp: 2 },
+  { dx: 1, dy: 0, opp: 3 },
+  { dx: 0, dy: 1, opp: 0 },
+  { dx: -1, dy: 0, opp: 1 },
+];
+
+export function getPipeConnections(pipe) {
+  if (!pipe) return [];
+  const r = ((pipe.rot % 4) + 4) % 4;
+  if (pipe.kind === 'straight') {
+    return r % 2 === 0 ? [1, 3] : [0, 2];
+  }
+  // elbow: 0=N-E, 1=E-S, 2=S-W, 3=W-N
+  return [r, (r + 1) % 4];
+}
+
+export class GameEngine {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.cycle = 1;
+    this.prestige = 0;
+    this.dew = 6;
+    this.brass = 5;
+    this.ap = BASE_AP;
+    this.maxAp = BASE_AP;
+    this.integrity = 5;
+    this.maxIntegrity = 5;
+    this.prismWest = 1; // 0..2
+    this.prismEast = 1; // 0..2
+    this.prismShiftFreeUsed = false;
+    this.endlessMode = false;
+    this.gameOver = null; // null | 'victory' | 'defeat'
+    this.logs = [];
+    this.spinAnim = null; // { capstanId, dir, startTime, duration }
+
+    this.grid = [];
+    for (let y = 0; y < GRID_ROWS; y++) {
+      const row = [];
+      for (let x = 0; x < GRID_COLS; x++) {
+        row.push({
+          x,
+          y,
+          isCistern: false,
+          pipe: null,
+          lantern: false,
+          plant: null,
+          blight: false,
+          blightSeverity: 0,
+          blightWarning: false,
+          manualMist: false,
+          // Computed microclimate
+          sunlit: false,
+          sunStrength: 0,
+          moist: false,
+          pipeWet: false,
+          warm: false,
+          frosted: false,
+        });
+      }
+      this.grid.push(row);
+    }
+
+    for (const c of CISTERNS) {
+      this.grid[c.y][c.x].isCistern = true;
+    }
+
+    // Starter conservatory layout so the player immediately sees mechanics in action
+    this.grid[2][1].pipe = { kind: 'straight', rot: 0 };
+    this.grid[2][2].pipe = { kind: 'elbow', rot: 2 };
+    this.grid[1][2].plant = { id: 'sun_orchid', growth: 1, health: 2, maxHealth: 2 };
+    this.grid[2][5].plant = { id: 'moon_fern', growth: 1, health: 2, maxHealth: 2 };
+    this.grid[2][6].pipe = { kind: 'straight', rot: 0 };
+
+    this.recomputeMicroclimate();
+    this.addLog('Welcome to the Royal Conservatory. Reach 100 Prestige in 12 cycles!', 'good');
+  }
+
+  inBounds(x, y) {
+    return x >= 0 && x < GRID_COLS && y >= 0 && y < GRID_ROWS;
+  }
+
+  getTile(x, y) {
+    if (!this.inBounds(x, y)) return null;
+    return this.grid[y][x];
+  }
+
+  getWeather(offset = 0) {
+    const idx = (this.cycle - 1 + offset) % WEATHER_SCHEDULE.length;
+    return WEATHER_SCHEDULE[idx];
+  }
+
+  addLog(text, tone = 'info') {
+    this.logs.unshift({ cycle: this.cycle, text, tone });
+    if (this.logs.length > 35) this.logs.pop();
+  }
+
+  recomputeMicroclimate() {
+    const weather = this.getWeather(0);
+    const westCols = PRISM_POSITIONS[this.prismWest].cols; // 0..3
+    const eastCols = PRISM_POSITIONS[this.prismEast].cols.map((c) => c + 4); // 4..7
+    const sunCols = new Set([...westCols, ...eastCols]);
+
+    // Reset computed flags
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const t = this.grid[y][x];
+        t.sunStrength = weather.sunStrength > 0 && sunCols.has(x) ? weather.sunStrength : 0;
+        t.sunlit = t.sunStrength > 0;
+        t.pipeWet = false;
+        t.moist = t.isCistern || t.manualMist;
+        t.warm = t.lantern;
+        t.frosted = false;
+      }
+    }
+
+    // 1. Water BFS from Cisterns through connected pipes
+    const queue = [];
+    for (const c of CISTERNS) {
+      const ct = this.getTile(c.x, c.y);
+      if (ct) {
+        ct.moist = true;
+        // Hydrate orthogonal neighbors of cistern and enter adjacent pipes
+        for (let d = 0; d < 4; d++) {
+          const nx = c.x + DIRS[d].dx;
+          const ny = c.y + DIRS[d].dy;
+          const nt = this.getTile(nx, ny);
+          if (!nt) continue;
+          nt.moist = true;
+          if (nt.pipe && getPipeConnections(nt.pipe).includes(DIRS[d].opp)) {
+            if (!nt.pipeWet) {
+              nt.pipeWet = true;
+              queue.push(nt);
+            }
+          }
+        }
+      }
+    }
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      const conns = getPipeConnections(cur.pipe);
+      for (const d of conns) {
+        const nx = cur.x + DIRS[d].dx;
+        const ny = cur.y + DIRS[d].dy;
+        const nt = this.getTile(nx, ny);
+        if (!nt) continue;
+        if (nt.pipe && getPipeConnections(nt.pipe).includes(DIRS[d].opp)) {
+          if (!nt.pipeWet) {
+            nt.pipeWet = true;
+            queue.push(nt);
+          }
+        }
+      }
+    }
+
+    // Wet pipes hydrate their own tile and 4 orthogonal neighbors
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const t = this.grid[y][x];
+        if (t.pipeWet) {
+          t.moist = true;
+          for (const d of DIRS) {
+            const nt = this.getTile(x + d.dx, y + d.dy);
+            if (nt) nt.moist = true;
+          }
+        }
+      }
+    }
+
+    // 2. Crystal Moss & Warmth (Steam Lanterns + Cinder-Lotus)
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const t = this.grid[y][x];
+        if (t.lantern) {
+          t.warm = true;
+          for (const d of DIRS) {
+            const nt = this.getTile(x + d.dx, y + d.dy);
+            if (nt) nt.warm = true;
+          }
+        }
+        if (t.plant) {
+          const def = PLANTS[t.plant.id];
+          if (def.radiatesWarmth) {
+            t.warm = true;
+            for (const d of DIRS) {
+              const nt = this.getTile(x + d.dx, y + d.dy);
+              if (nt) nt.warm = true;
+            }
+          }
+          if (def.spreadsMoisture) {
+            t.moist = true;
+            for (const d of DIRS) {
+              const nt = this.getTile(x + d.dx, y + d.dy);
+              if (nt) nt.moist = true;
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Frost Drafts on outer glass perimeter during Frost Night
+    if (weather.frost) {
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          const isEdge = x === 0 || x === GRID_COLS - 1 || y === 0 || y === GRID_ROWS - 1;
+          const t = this.grid[y][x];
+          if (isEdge && !t.warm && !t.isCistern) {
+            t.frosted = true;
+          }
+        }
+      }
+    }
+  }
+
+  spinCapstan(capstanId, dir = 1) {
+    if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
+    if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining this cycle.' };
+    const cap = CAPSTANS.find((c) => c.id === capstanId);
+    if (!cap) return { ok: false, reason: 'Unknown capstan.' };
+
+    const { cx, cy } = cap;
+    // 4 tiles in clockwise order: TL, TR, BR, BL
+    const coords = [
+      { x: cx, y: cy },
+      { x: cx + 1, y: cy },
+      { x: cx + 1, y: cy + 1 },
+      { x: cx, y: cy + 1 },
+    ];
+    const snapshots = coords.map(({ x, y }) => {
+      const t = this.grid[y][x];
+      return {
+        pipe: t.pipe ? { ...t.pipe, rot: (t.pipe.rot + (dir > 0 ? 1 : 3)) % 4 } : null,
+        lantern: t.lantern,
+        plant: t.plant ? { ...t.plant } : null,
+        blight: t.blight,
+        blightSeverity: t.blightSeverity,
+        blightWarning: t.blightWarning,
+        manualMist: t.manualMist,
+      };
+    });
+
+    for (let i = 0; i < 4; i++) {
+      const srcIdx = dir > 0 ? (i + 3) % 4 : (i + 1) % 4;
+      const dest = this.grid[coords[i].y][coords[i].x];
+      const src = snapshots[srcIdx];
+      dest.pipe = src.pipe;
+      dest.lantern = src.lantern;
+      dest.plant = src.plant;
+      dest.blight = src.blight;
+      dest.blightSeverity = src.blightSeverity;
+      dest.blightWarning = src.blightWarning;
+      dest.manualMist = src.manualMist;
+    }
+
+    this.ap -= 1;
+    this.spinAnim = {
+      capstanId,
+      dir,
+      startTime: performance.now(),
+      duration: 280,
+    };
+    this.recomputeMicroclimate();
+    this.addLog(`Turned ${cap.name} ${dir > 0 ? 'clockwise' : 'counter-clockwise'}.`);
+    return { ok: true };
+  }
+
+  shiftPrism(side) {
+    if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
+    const cost = this.prismShiftFreeUsed ? 1 : 0;
+    if (this.ap < cost) return { ok: false, reason: 'Need 1 Brass Turn to shift prism again.' };
+
+    if (side === 'west') {
+      this.prismWest = (this.prismWest + 1) % PRISM_POSITIONS.length;
+    } else {
+      this.prismEast = (this.prismEast + 1) % PRISM_POSITIONS.length;
+    }
+    this.ap -= cost;
+    this.prismShiftFreeUsed = true;
+    this.recomputeMicroclimate();
+    this.addLog(
+      `Shifted ${side === 'west' ? 'West' : 'East'} Roof Prism (${cost === 0 ? 'Free' : '1 Turn'}).`
+    );
+    return { ok: true };
+  }
+
+  plantSpecimen(x, y, plantId) {
+    if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
+    const tile = this.getTile(x, y);
+    const def = PLANTS[plantId];
+    if (!tile || !def) return { ok: false, reason: 'Invalid bed.' };
+    if (tile.isCistern) return { ok: false, reason: 'Cannot plant inside a Stone Cistern.' };
+    if (tile.plant) return { ok: false, reason: 'Bed already holds a specimen.' };
+    if (tile.lantern) return { ok: false, reason: 'Bed holds a Steam Lantern.' };
+    if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
+    if (this.dew < def.costDew) return { ok: false, reason: `Need ${def.costDew} Dew.` };
+
+    this.ap -= 1;
+    this.dew -= def.costDew;
+    tile.plant = {
+      id: plantId,
+      growth: 0,
+      health: 2,
+      maxHealth: 2,
+    };
+    this.recomputeMicroclimate();
+    this.addLog(`Planted ${def.name} at (${x + 1}, ${y + 1}).`, 'good');
+    return { ok: true };
+  }
+
+  placeBrassware(x, y, toolId) {
+    if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
+    const tile = this.getTile(x, y);
+    const tool = TOOLS[toolId];
+    if (!tile || !tool) return { ok: false, reason: 'Invalid bed.' };
+    if (tile.isCistern) return { ok: false, reason: 'Cannot build on a Stone Cistern.' };
+
+    if (toolId === 'pipe_straight' || toolId === 'pipe_elbow') {
+      const kind = toolId === 'pipe_straight' ? 'straight' : 'elbow';
+      if (tile.pipe && tile.pipe.kind === kind) {
+        if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining to rotate pipe.' };
+        tile.pipe.rot = (tile.pipe.rot + 1) % 4;
+        this.ap -= 1;
+        this.recomputeMicroclimate();
+        this.addLog(`Rotated brass pipe at (${x + 1}, ${y + 1}).`);
+        return { ok: true };
+      }
+      if (tile.pipe) return { ok: false, reason: 'Bed already has a different pipe.' };
+      if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
+      if (this.brass < tool.costBrass) return { ok: false, reason: `Need ${tool.costBrass} Brass.` };
+      this.ap -= 1;
+      this.brass -= tool.costBrass;
+      tile.pipe = { kind, rot: 0 };
+      this.recomputeMicroclimate();
+      this.addLog(`Installed ${tool.name} at (${x + 1}, ${y + 1}).`);
+      return { ok: true };
+    }
+
+    if (toolId === 'steam_lantern') {
+      if (tile.lantern) return { ok: false, reason: 'Steam Lantern already installed here.' };
+      if (tile.plant) return { ok: false, reason: 'Clear the specimen before placing a Lantern.' };
+      if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
+      if (this.brass < tool.costBrass) return { ok: false, reason: `Need ${tool.costBrass} Brass.` };
+      this.ap -= 1;
+      this.brass -= tool.costBrass;
+      tile.lantern = true;
+      this.recomputeMicroclimate();
+      this.addLog(`Lit Steam Lantern at (${x + 1}, ${y + 1}).`, 'good');
+      return { ok: true };
+    }
+
+    if (toolId === 'mist_purge') {
+      if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
+      this.ap -= 1;
+      const hadBlight = tile.blight || tile.blightWarning;
+      tile.blight = false;
+      tile.blightSeverity = 0;
+      tile.blightWarning = false;
+      tile.manualMist = true;
+      this.recomputeMicroclimate();
+      this.addLog(
+        hadBlight
+          ? `Purged Blight & misted bed (${x + 1}, ${y + 1}).`
+          : `Misted bed (${x + 1}, ${y + 1}) with warm steam.`,
+        'good'
+      );
+      return { ok: true };
+    }
+
+    return { ok: false, reason: 'Select a bed or tool.' };
+  }
+
+  harvestPlant(x, y) {
+    if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
+    const tile = this.getTile(x, y);
+    if (!tile || !tile.plant) return { ok: false, reason: 'No specimen here.' };
+    const def = PLANTS[tile.plant.id];
+    if (tile.plant.growth < def.maxGrowth) {
+      return { ok: false, reason: 'Specimen is not yet in Full Bloom.' };
+    }
+
+    this.prestige += def.harvestPrestige || 0;
+    this.dew += def.harvestDew || 0;
+    this.brass += def.harvestBrass || 0;
+    tile.plant = null;
+    this.recomputeMicroclimate();
+    this.addLog(`Harvested ${def.name}! +${def.harvestPrestige} Prestige.`, 'good');
+    this.checkVictory();
+    return { ok: true, prestige: def.harvestPrestige };
+  }
+
+  uprootPlant(x, y) {
+    const tile = this.getTile(x, y);
+    if (!tile || !tile.plant) return { ok: false, reason: 'No specimen to clear.' };
+    const def = PLANTS[tile.plant.id];
+    tile.plant = null;
+    this.recomputeMicroclimate();
+    this.addLog(`Cleared ${def.name} from (${x + 1}, ${y + 1}).`);
+    return { ok: true };
+  }
+
+  checkVictory() {
+    if (!this.endlessMode && this.prestige >= TARGET_PRESTIGE) {
+      this.gameOver = 'victory';
+      this.addLog('Royal Exhibition Goal Reached! 100+ Prestige!', 'good');
+    }
+  }
+
+  advanceCycle() {
+    if (this.gameOver) return;
+    const weather = this.getWeather(0);
+    let prestigeGained = 0;
+    let dewGained = 2;
+    let brassGained = 1;
+
+    // 1. Clockwork Pitchers eat blight on self & orthogonal neighbors
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const t = this.grid[y][x];
+        if (t.plant && PLANTS[t.plant.id].eatsBlight) {
+          const targets = [t, ...DIRS.map((d) => this.getTile(x + d.dx, y + d.dy)).filter(Boolean)];
+          for (const target of targets) {
+            if (target.blight) {
+              target.blight = false;
+              target.blightSeverity = 0;
+              prestigeGained += 3;
+              brassGained += 1;
+              this.addLog(`Clockwork Pitcher devoured Blight at (${target.x + 1}, ${target.y + 1})!`, 'good');
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Moon-Ferns purify orthogonal blight
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const t = this.grid[y][x];
+        if (t.plant && PLANTS[t.plant.id].purifiesBlight) {
+          for (const d of DIRS) {
+            const nt = this.getTile(x + d.dx, y + d.dy);
+            if (nt && nt.blight) {
+              nt.blight = false;
+              nt.blightSeverity = 0;
+              this.addLog(`Moon-Fern purified Blight at (${nt.x + 1}, ${nt.y + 1}).`, 'good');
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Plant growth & stress evaluation
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const t = this.grid[y][x];
+        if (!t.plant) continue;
+        const p = t.plant;
+        const def = PLANTS[p.id];
+        let damaged = false;
+        let stalled = false;
+
+        if (t.frosted) {
+          p.health -= 1;
+          damaged = true;
+          this.addLog(`${def.name} chilled by Frost at (${x + 1}, ${y + 1})!`, 'bad');
+        }
+        if (t.blight) {
+          p.health -= 1;
+          damaged = true;
+          this.addLog(`${def.name} damaged by Blight at (${x + 1}, ${y + 1})!`, 'bad');
+        }
+        if (def.needsShade && t.sunlit && weather.sunStrength >= 2) {
+          p.health -= 1;
+          damaged = true;
+          this.addLog(`${def.name} scorched by High Noon at (${x + 1}, ${y + 1})!`, 'warn');
+        }
+
+        if (p.health <= 0) {
+          t.plant = null;
+          this.addLog(`${def.name} withered at (${x + 1}, ${y + 1}).`, 'bad');
+          continue;
+        }
+
+        if (def.needsSun && !t.sunlit) stalled = true;
+        if (def.needsShade && t.sunlit) stalled = true;
+        if (def.needsWater && !t.moist) stalled = true;
+
+        if (!damaged && !stalled) {
+          if (p.growth < def.maxGrowth) {
+            p.growth += 1;
+            if (p.growth === def.maxGrowth) {
+              this.addLog(`${def.name} reached Full Bloom at (${x + 1}, ${y + 1})!`, 'good');
+            }
+          } else {
+            // Passive bloom yield
+            prestigeGained += def.bloomPassivePrestige || 2;
+            if (p.id === 'moon_fern') dewGained += 1;
+          }
+        }
+      }
+    }
+
+    // 4. Unpurged blight escalates and cracks glass panes
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const t = this.grid[y][x];
+        if (t.blight) {
+          t.blightSeverity += 1;
+          if (t.blightSeverity >= 2) {
+            this.integrity = Math.max(0, this.integrity - 1);
+            t.blight = false;
+            t.blightSeverity = 0;
+            this.addLog(`Festering Blight cracked a glass pane at (${x + 1}, ${y + 1})! (-1 Integrity)`, 'bad');
+          }
+        }
+        if (t.blightWarning) {
+          t.blightWarning = false;
+          t.blight = true;
+          t.blightSeverity = 1;
+        }
+      }
+    }
+
+    this.prestige += prestigeGained;
+    this.dew += dewGained;
+    this.brass += brassGained;
+
+    // Clear temporary mist & advance cycle
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        this.grid[y][x].manualMist = false;
+      }
+    }
+
+    this.cycle += 1;
+    this.ap = this.maxAp;
+    this.prismShiftFreeUsed = false;
+
+    // Telegraph new Blight Spores on outer perimeter beds
+    const sporeCount = this.cycle >= 7 ? 2 : 1;
+    const edgeCandidates = [];
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const isEdge = x === 0 || x === GRID_COLS - 1 || y === 0 || y === GRID_ROWS - 1;
+        const t = this.grid[y][x];
+        if (isEdge && !t.isCistern && !t.blight && !t.blightWarning) {
+          edgeCandidates.push(t);
+        }
+      }
+    }
+    for (let i = 0; i < sporeCount && edgeCandidates.length > 0; i++) {
+      const idx = Math.floor(Math.random() * edgeCandidates.length);
+      const chosen = edgeCandidates.splice(idx, 1)[0];
+      chosen.blightWarning = true;
+      this.addLog(`Blight Spores sighted on glass pane (${chosen.x + 1}, ${chosen.y + 1}).`, 'warn');
+    }
+
+    this.recomputeMicroclimate();
+
+    if (this.integrity <= 0) {
+      this.gameOver = 'defeat';
+      this.addLog('The conservatory glass shattered from unchecked Blight!', 'bad');
+    } else if (!this.endlessMode && this.prestige >= TARGET_PRESTIGE) {
+      this.gameOver = 'victory';
+      this.addLog('Royal Exhibition Triumph! 100+ Prestige achieved!', 'good');
+    } else if (!this.endlessMode && this.cycle > MAX_CYCLES) {
+      this.gameOver = 'defeat';
+      this.addLog('Cycle 12 ended before reaching 100 Prestige.', 'bad');
+    } else {
+      const nextW = this.getWeather(0);
+      this.addLog(`Cycle ${this.cycle}: ${nextW.name}. (+${dewGained} Dew, +${brassGained} Brass)`);
+    }
+  }
+}

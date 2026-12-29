@@ -1,0 +1,485 @@
+import {
+  MAX_CYCLES,
+  TARGET_PRESTIGE,
+  PLANTS,
+  TOOLS,
+  PRISM_POSITIONS,
+} from './data.js';
+import { GameEngine } from './engine.js';
+import { ConservatoryRenderer } from './renderer.js';
+import { audio } from './audio.js';
+
+const engine = new GameEngine();
+const canvas = document.getElementById('game-canvas');
+const renderer = new ConservatoryRenderer(canvas, engine);
+
+let activeSelection = { type: 'tool', id: 'inspect' };
+let selectedCapstan = null;
+let toastTimer = null;
+
+// DOM refs
+const elPrestigeVal = document.getElementById('prestige-val');
+const elPrestigeBar = document.getElementById('prestige-bar');
+const elCycleVal = document.getElementById('cycle-val');
+const elWeatherIcon = document.getElementById('weather-icon');
+const elWeatherVal = document.getElementById('weather-val');
+const elWeatherNext = document.getElementById('weather-next');
+const elApVal = document.getElementById('ap-val');
+const elDewVal = document.getElementById('dew-val');
+const elBrassVal = document.getElementById('brass-val');
+const elIntegrityVal = document.getElementById('integrity-val');
+
+const elPrismWestLabel = document.getElementById('prism-west-label');
+const elPrismEastLabel = document.getElementById('prism-east-label');
+const elToast = document.getElementById('toast-banner');
+const elLog = document.getElementById('event-log');
+
+const elInspTitle = document.getElementById('insp-title');
+const elInspCoords = document.getElementById('insp-coords');
+const elInspDesc = document.getElementById('insp-desc');
+const elInspClimate = document.getElementById('insp-climate');
+const elChipLight = document.getElementById('chip-light');
+const elChipWater = document.getElementById('chip-water');
+const elChipWarmth = document.getElementById('chip-warmth');
+const elChipBlight = document.getElementById('chip-blight');
+
+const elSpecBox = document.getElementById('insp-specimen');
+const elSpecName = document.getElementById('spec-name');
+const elSpecStage = document.getElementById('spec-stage');
+const elSpecBar = document.getElementById('spec-growth-bar');
+const elSpecStatus = document.getElementById('spec-status');
+const btnHarvest = document.getElementById('btn-harvest');
+const btnUproot = document.getElementById('btn-uproot');
+
+const elCapBox = document.getElementById('insp-capstan');
+const btnCapCCW = document.getElementById('btn-cap-ccw');
+const btnCapCW = document.getElementById('btn-cap-cw');
+
+const modalOverlay = document.getElementById('modal-overlay');
+const modalBody = document.getElementById('modal-body');
+
+function showToast(msg) {
+  elToast.textContent = msg;
+  elToast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    elToast.classList.add('hidden');
+  }, 2400);
+}
+
+function buildPalettes() {
+  const plantPalette = document.getElementById('plant-palette');
+  plantPalette.innerHTML = '';
+  for (const plant of Object.values(PLANTS)) {
+    const btn = document.createElement('button');
+    btn.className = 'tool-btn';
+    btn.dataset.type = 'plant';
+    btn.dataset.id = plant.id;
+    btn.title = plant.desc;
+    btn.innerHTML = `
+      <span class="tool-icon">${plant.icon}</span>
+      <span class="tool-meta">
+        <strong>${plant.name}</strong>
+        <small>${plant.costDew} Dew · ${plant.harvestPrestige}✿</small>
+      </span>
+    `;
+    btn.addEventListener('click', () => {
+      activeSelection = { type: 'plant', id: plant.id };
+      syncPaletteActive();
+    });
+    plantPalette.appendChild(btn);
+  }
+
+  const toolPalette = document.getElementById('tool-palette');
+  toolPalette.innerHTML = '';
+  for (const tool of Object.values(TOOLS)) {
+    const btn = document.createElement('button');
+    btn.className = 'tool-btn';
+    btn.dataset.type = 'tool';
+    btn.dataset.id = tool.id;
+    btn.title = tool.desc;
+    btn.innerHTML = `
+      <span class="tool-icon">${tool.icon}</span>
+      <span class="tool-meta">
+        <strong>${tool.name}</strong>
+        <small>${tool.costText}</small>
+      </span>
+    `;
+    btn.addEventListener('click', () => {
+      activeSelection = { type: 'tool', id: tool.id };
+      syncPaletteActive();
+    });
+    toolPalette.appendChild(btn);
+  }
+  syncPaletteActive();
+}
+
+function syncPaletteActive() {
+  document.querySelectorAll('.tool-btn').forEach((btn) => {
+    const match =
+      btn.dataset.type === activeSelection.type && btn.dataset.id === activeSelection.id;
+    btn.classList.toggle('active', match);
+  });
+}
+
+function updateHUD() {
+  const weather = engine.getWeather(0);
+  const nextWeather = engine.getWeather(1);
+
+  elPrestigeVal.textContent = engine.endlessMode
+    ? `${engine.prestige} (Endless)`
+    : `${engine.prestige} / ${TARGET_PRESTIGE}`;
+  elPrestigeBar.style.width = `${Math.min(100, (engine.prestige / TARGET_PRESTIGE) * 100)}%`;
+
+  elCycleVal.textContent = engine.endlessMode ? `${engine.cycle}` : `${engine.cycle} / ${MAX_CYCLES}`;
+  elWeatherIcon.textContent = weather.icon;
+  elWeatherVal.textContent = weather.name;
+  elWeatherNext.textContent = `Next: ${nextWeather.name}`;
+
+  elApVal.textContent = `${engine.ap} / ${engine.maxAp}`;
+  elDewVal.textContent = `${engine.dew}`;
+  elBrassVal.textContent = `${engine.brass}`;
+  elIntegrityVal.textContent = `${engine.integrity} / ${engine.maxIntegrity}`;
+
+  elPrismWestLabel.textContent = PRISM_POSITIONS[engine.prismWest].label;
+  elPrismEastLabel.textContent = PRISM_POSITIONS[engine.prismEast].label;
+
+  elLog.innerHTML = '';
+  for (const entry of engine.logs.slice(0, 18)) {
+    const li = document.createElement('li');
+    li.className = entry.tone || 'info';
+    li.textContent = `[C${entry.cycle}] ${entry.text}`;
+    elLog.appendChild(li);
+  }
+
+  updateInspector();
+
+  if (engine.gameOver) {
+    showEndModal(engine.gameOver);
+  }
+}
+
+function updateInspector() {
+  if (selectedCapstan) {
+    elInspTitle.textContent = selectedCapstan.name;
+    elInspCoords.textContent = '2×2 Hub';
+    elInspDesc.textContent = 'Spinning this brass capstan rotates its 4 surrounding beds and aqueducts by 90°.';
+    elInspClimate.classList.add('hidden');
+    elSpecBox.classList.add('hidden');
+    elCapBox.classList.remove('hidden');
+    return;
+  }
+
+  elCapBox.classList.add('hidden');
+  const target = renderer.selectedTile || renderer.hoverTile;
+  if (!target) {
+    elInspTitle.textContent = 'Conservatory Bed';
+    elInspCoords.textContent = '(--, --)';
+    elInspDesc.textContent = 'Hover or click any planter bed, brass capstan, or aqueduct to inspect its microclimate.';
+    elInspClimate.classList.add('hidden');
+    elSpecBox.classList.add('hidden');
+    return;
+  }
+
+  const tile = engine.getTile(target.x, target.y);
+  if (!tile) return;
+
+  elInspCoords.textContent = `(${tile.x + 1}, ${tile.y + 1})`;
+  if (tile.isCistern) {
+    elInspTitle.textContent = 'Stone Cistern';
+    elInspDesc.textContent = 'Continuously supplies water to adjacent beds and connected Brass Aqueducts.';
+    elInspClimate.classList.add('hidden');
+    elSpecBox.classList.add('hidden');
+    return;
+  }
+
+  elInspTitle.textContent = tile.lantern ? 'Steam Lantern Bed' : 'Conservatory Bed';
+  elInspDesc.textContent = tile.pipe
+    ? `Equipped with a Brass ${tile.pipe.kind === 'straight' ? 'Aqueduct' : 'Elbow'} (${tile.pipeWet ? 'Flowing' : 'Dry'}).`
+    : 'Stone planter bed. Plant specimens or route brass aqueducts across it.';
+
+  elInspClimate.classList.remove('hidden');
+  elChipLight.textContent = tile.sunlit
+    ? tile.sunStrength >= 2
+      ? '☀ High Sun'
+      : '🌤 Sunbeam'
+    : '🌙 Shaded';
+  elChipWater.textContent = tile.moist ? '💧 Moist' : '🏜 Dry';
+  elChipWarmth.textContent = tile.frosted ? '❄ Frosted' : tile.warm ? '🔥 Warm' : '🌡 Mild';
+  elChipBlight.textContent = tile.blight
+    ? '☣ Blighted'
+    : tile.blightWarning
+    ? '⚠ Spores'
+    : '✦ Clear';
+
+  if (tile.plant) {
+    const p = tile.plant;
+    const def = PLANTS[p.id];
+    const ready = p.growth >= def.maxGrowth;
+    elSpecBox.classList.remove('hidden');
+    elSpecName.textContent = `${def.icon} ${def.name}`;
+    elSpecStage.textContent = ready ? 'Full Bloom' : `Stage ${p.growth}/${def.maxGrowth}`;
+    elSpecBar.style.width = `${(p.growth / def.maxGrowth) * 100}%`;
+
+    const issues = [];
+    if (def.needsSun && !tile.sunlit) issues.push('Needs Sunbeam');
+    if (def.needsShade && tile.sunlit) issues.push('Needs Shade');
+    if (def.needsWater && !tile.moist) issues.push('Needs Moisture');
+    if (tile.frosted) issues.push('Chilled by Frost');
+    if (tile.blight) issues.push('Damaged by Blight');
+
+    elSpecStatus.textContent = ready
+      ? `Ready to harvest for +${def.harvestPrestige} Prestige!`
+      : issues.length
+      ? `Stalled: ${issues.join(', ')}.`
+      : 'Thriving — will grow on Cycle advance.';
+
+    btnHarvest.classList.toggle('hidden', !ready);
+  } else {
+    elSpecBox.classList.add('hidden');
+  }
+}
+
+// Canvas Events
+canvas.addEventListener('mousemove', (e) => {
+  const hit = renderer.screenToBoard(e.clientX, e.clientY);
+  renderer.hoverCapstan = hit.capstan;
+  renderer.hoverTile = hit.tile;
+  canvas.style.cursor = hit.capstan ? 'pointer' : hit.tile ? 'crosshair' : 'default';
+  if (!renderer.selectedTile && !selectedCapstan) {
+    updateInspector();
+  }
+});
+
+canvas.addEventListener('mouseleave', () => {
+  renderer.hoverCapstan = null;
+  renderer.hoverTile = null;
+});
+
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const hit = renderer.screenToBoard(e.clientX, e.clientY);
+  if (hit.capstan) {
+    const res = engine.spinCapstan(hit.capstan.id, -1);
+    if (res.ok) audio.playCapstanSpin();
+    else {
+      audio.playError();
+      showToast(res.reason);
+    }
+    updateHUD();
+  }
+});
+
+canvas.addEventListener('click', (e) => {
+  const hit = renderer.screenToBoard(e.clientX, e.clientY);
+
+  if (hit.capstan) {
+    selectedCapstan = hit.capstan;
+    renderer.selectedTile = null;
+    const res = engine.spinCapstan(hit.capstan.id, 1);
+    if (res.ok) {
+      audio.playCapstanSpin();
+    } else {
+      audio.playError();
+      showToast(res.reason);
+    }
+    updateHUD();
+    return;
+  }
+
+  if (!hit.tile) return;
+  selectedCapstan = null;
+  renderer.selectedTile = hit.tile;
+  const { x, y } = hit.tile;
+  const tile = engine.getTile(x, y);
+
+  if (activeSelection.type === 'plant') {
+    const res = engine.plantSpecimen(x, y, activeSelection.id);
+    if (res.ok) {
+      audio.playPlant();
+    } else {
+      audio.playError();
+      showToast(res.reason);
+    }
+  } else if (activeSelection.id === 'inspect') {
+    if (tile.plant && tile.plant.growth >= PLANTS[tile.plant.id].maxGrowth) {
+      const res = engine.harvestPlant(x, y);
+      if (res.ok) {
+        audio.playHarvest();
+        showToast(`Harvested! +${res.prestige} Prestige`);
+      }
+    }
+  } else {
+    const res = engine.placeBrassware(x, y, activeSelection.id);
+    if (res.ok) {
+      audio.playBrassPlace();
+    } else {
+      audio.playError();
+      showToast(res.reason);
+    }
+  }
+
+  updateHUD();
+});
+
+// Button listeners
+document.getElementById('btn-prism-west').addEventListener('click', () => {
+  const res = engine.shiftPrism('west');
+  if (res.ok) audio.playPrism();
+  else {
+    audio.playError();
+    showToast(res.reason);
+  }
+  updateHUD();
+});
+
+document.getElementById('btn-prism-east').addEventListener('click', () => {
+  const res = engine.shiftPrism('east');
+  if (res.ok) audio.playPrism();
+  else {
+    audio.playError();
+    showToast(res.reason);
+  }
+  updateHUD();
+});
+
+document.getElementById('btn-end-cycle').addEventListener('click', () => {
+  engine.advanceCycle();
+  audio.playCycleBell();
+  updateHUD();
+});
+
+btnHarvest.addEventListener('click', () => {
+  if (!renderer.selectedTile) return;
+  const res = engine.harvestPlant(renderer.selectedTile.x, renderer.selectedTile.y);
+  if (res.ok) {
+    audio.playHarvest();
+    showToast(`Harvested! +${res.prestige} Prestige`);
+  } else {
+    audio.playError();
+    showToast(res.reason);
+  }
+  updateHUD();
+});
+
+btnUproot.addEventListener('click', () => {
+  if (!renderer.selectedTile) return;
+  engine.uprootPlant(renderer.selectedTile.x, renderer.selectedTile.y);
+  updateHUD();
+});
+
+btnCapCCW.addEventListener('click', () => {
+  if (!selectedCapstan) return;
+  const res = engine.spinCapstan(selectedCapstan.id, -1);
+  if (res.ok) audio.playCapstanSpin();
+  else {
+    audio.playError();
+    showToast(res.reason);
+  }
+  updateHUD();
+});
+
+btnCapCW.addEventListener('click', () => {
+  if (!selectedCapstan) return;
+  const res = engine.spinCapstan(selectedCapstan.id, 1);
+  if (res.ok) audio.playCapstanSpin();
+  else {
+    audio.playError();
+    showToast(res.reason);
+  }
+  updateHUD();
+});
+
+document.getElementById('btn-audio').addEventListener('click', (e) => {
+  const on = audio.toggle();
+  e.currentTarget.textContent = on ? '🔊' : '🔇';
+});
+
+document.getElementById('btn-guide').addEventListener('click', showGuideModal);
+document.getElementById('modal-close').addEventListener('click', () => {
+  modalOverlay.classList.add('hidden');
+});
+
+// Keyboard shortcuts
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && modalOverlay.classList.contains('hidden')) {
+    e.preventDefault();
+    engine.advanceCycle();
+    audio.playCycleBell();
+    updateHUD();
+  } else if (e.key === 'Escape') {
+    if (!modalOverlay.classList.contains('hidden')) {
+      modalOverlay.classList.add('hidden');
+    } else {
+      activeSelection = { type: 'tool', id: 'inspect' };
+      syncPaletteActive();
+    }
+  }
+});
+
+function showGuideModal() {
+  modalBody.innerHTML = `
+    <h2>Botanical Field Guide — Herbarium Capstan</h2>
+    <p>Cultivate rare specimens inside the Royal Glass Conservatory and reach <strong>100 Prestige</strong> within <strong>12 Cycles</strong>.</p>
+    <ul>
+      <li><strong>Brass Capstans:</strong> Click any of the 4 brass hubs on the floor to rotate its 2×2 platform of planter beds and aqueducts 90° (right-click for counter-clockwise).</li>
+      <li><strong>Roof Sun-Prisms:</strong> Shift the West &amp; East Prisms at the top of the glasshouse to steer golden sunbeams. Your <strong>1st prism shift each cycle is free</strong>!</li>
+      <li><strong>Aqueducts &amp; Cisterns:</strong> Route brass pipes from the Stone Cisterns to hydrate adjacent beds.</li>
+      <li><strong>Frost Night &amp; Blight:</strong> Every 4th cycle brings Frost Night—protect outer beds with <strong>Cinder-Lotus</strong> or <strong>Steam Lanterns</strong>. Clear Blight Spores with <strong>Moon-Ferns</strong>, <strong>Clockwork Pitchers</strong>, or <strong>Steam Purge</strong>.</li>
+      <li><strong>Full Bloom:</strong> Click a glowing Full Bloom specimen in Inspect mode (or use the Inspector button) to harvest it for free!</li>
+    </ul>
+    <div class="modal-actions">
+      <button id="btn-modal-ok" class="primary-btn">Return to Conservatory</button>
+    </div>
+  `;
+  modalOverlay.classList.remove('hidden');
+  document.getElementById('btn-modal-ok').addEventListener('click', () => {
+    modalOverlay.classList.add('hidden');
+  });
+}
+
+function showEndModal(outcome) {
+  const isWin = outcome === 'victory';
+  modalBody.innerHTML = `
+    <h2>${isWin ? '✿ Royal Exhibition Triumph!' : '❖ Conservatory Compromised'}</h2>
+    <p>${
+      isWin
+        ? `Your glasshouse dazzled the Royal Botanical Society with <strong>${engine.prestige} Prestige</strong> in Cycle ${engine.cycle}!`
+        : `The exhibition concluded at Cycle ${engine.cycle} with <strong>${engine.prestige} Prestige</strong> and ${engine.integrity} Glass Integrity.`
+    }</p>
+    <div class="modal-actions">
+      <button id="btn-restart" class="primary-btn">New Conservatory</button>
+      ${isWin ? '<button id="btn-endless" class="action-btn">Continue Endless Mode</button>' : ''}
+    </div>
+  `;
+  modalOverlay.classList.remove('hidden');
+  document.getElementById('btn-restart').addEventListener('click', () => {
+    engine.reset();
+    selectedCapstan = null;
+    renderer.selectedTile = null;
+    modalOverlay.classList.add('hidden');
+    updateHUD();
+  });
+  const btnEndless = document.getElementById('btn-endless');
+  if (btnEndless) {
+    btnEndless.addEventListener('click', () => {
+      engine.endlessMode = true;
+      engine.gameOver = null;
+      modalOverlay.classList.add('hidden');
+      updateHUD();
+    });
+  }
+}
+
+// Animation & Resize loop
+window.addEventListener('resize', () => renderer.resize());
+buildPalettes();
+renderer.resize();
+updateHUD();
+showGuideModal();
+
+function loop(now) {
+  renderer.draw(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);

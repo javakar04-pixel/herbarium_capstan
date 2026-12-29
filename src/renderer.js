@@ -1,0 +1,688 @@
+import {
+  GRID_COLS,
+  GRID_ROWS,
+  CAPSTANS,
+  PLANTS,
+} from './data.js';
+import { getPipeConnections } from './engine.js';
+
+export class ConservatoryRenderer {
+  constructor(canvas, engine) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.engine = engine;
+    this.hoverTile = null;
+    this.hoverCapstan = null;
+    this.selectedTile = null;
+
+    // Layout metrics updated on resize
+    this.tileSize = 72;
+    this.boardX = 0;
+    this.boardY = 0;
+    this.boardW = 0;
+    this.boardH = 0;
+
+    // Ambient floating pollen & dew motes
+    this.motes = Array.from({ length: 42 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1 + Math.random() * 2,
+      vx: (Math.random() - 0.5) * 0.012,
+      vy: -0.008 - Math.random() * 0.014,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const padX = 48;
+    const padTop = 58;
+    const padBottom = 26;
+    const availW = rect.width - padX * 2;
+    const availH = rect.height - padTop - padBottom;
+    this.tileSize = Math.max(42, Math.floor(Math.min(availW / GRID_COLS, availH / GRID_ROWS)));
+    this.boardW = this.tileSize * GRID_COLS;
+    this.boardH = this.tileSize * GRID_ROWS;
+    this.boardX = Math.floor((rect.width - this.boardW) / 2);
+    this.boardY = Math.floor(padTop + (availH - this.boardH) / 2);
+  }
+
+  screenToBoard(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+
+    // Check Capstan hubs first (hit radius 20px)
+    for (const cap of CAPSTANS) {
+      const hx = this.boardX + (cap.cx + 1) * this.tileSize;
+      const hy = this.boardY + (cap.cy + 1) * this.tileSize;
+      const dist = Math.hypot(mx - hx, my - hy);
+      if (dist <= Math.max(18, this.tileSize * 0.28)) {
+        return { capstan: cap, tile: null };
+      }
+    }
+
+    const gx = Math.floor((mx - this.boardX) / this.tileSize);
+    const gy = Math.floor((my - this.boardY) / this.tileSize);
+    if (gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS) {
+      return { capstan: null, tile: { x: gx, y: gy } };
+    }
+    return { capstan: null, tile: null };
+  }
+
+  draw(now) {
+    const ctx = this.ctx;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const t = now * 0.001;
+    const weather = this.engine.getWeather(0);
+
+    ctx.clearRect(0, 0, w, h);
+
+    // 1. Conservatory Glasshouse Backdrop & Iron Filigree Arches
+    this.drawConservatoryBackdrop(ctx, w, h, weather, t);
+
+    // 2. Outer Stone & Iron Frame around the 8x6 Conservatory Floor
+    this.drawConservatoryFrame(ctx);
+
+    // 3. Capstan Turntable Underlays
+    this.drawTurntableRings(ctx);
+
+    // 4. Planter Beds, Pipes, Plants, Blight (with active Capstan spin animation!)
+    this.drawBoardTiles(ctx, t, weather);
+
+    // 5. Golden Sunbeams from Roof Prisms (translucent overlay)
+    this.drawSunbeams(ctx, weather, t);
+
+    // 6. Capstan Brass Hubs (drawn above tile corners)
+    this.drawCapstanHubs(ctx, t);
+
+    // 7. Ambient Floating Pollen & Dew Motes
+    this.drawMotes(ctx, w, h, weather, t);
+  }
+
+  drawConservatoryBackdrop(ctx, w, h, weather, t) {
+    // Glasshouse skylight gradient
+    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.15, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+    if (weather.frost) {
+      bgGrad.addColorStop(0, '#162d3a');
+      bgGrad.addColorStop(0.55, '#0d1f26');
+      bgGrad.addColorStop(1, '#071114');
+    } else if (weather.id === 'dusk') {
+      bgGrad.addColorStop(0, '#2c2f24');
+      bgGrad.addColorStop(0.55, '#132721');
+      bgGrad.addColorStop(1, '#081411');
+    } else {
+      bgGrad.addColorStop(0, '#1c4438');
+      bgGrad.addColorStop(0.55, '#0f2720');
+      bgGrad.addColorStop(1, '#081411');
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Arched Victorian glasshouse ribs behind the board
+    ctx.save();
+    ctx.strokeStyle = 'rgba(130, 195, 175, 0.08)';
+    ctx.lineWidth = 2;
+    const archCount = 5;
+    for (let i = 0; i <= archCount; i++) {
+      const rx = (w / archCount) * i;
+      ctx.beginPath();
+      ctx.moveTo(rx, 0);
+      ctx.quadraticCurveTo(w * 0.5, h * 0.18, rx, h);
+      ctx.stroke();
+    }
+    // Horizontal glass mullions
+    for (let y = 40; y < h; y += 72) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawConservatoryFrame(ctx) {
+    const pad = 12;
+    const fx = this.boardX - pad;
+    const fy = this.boardY - pad;
+    const fw = this.boardW + pad * 2;
+    const fh = this.boardH + pad * 2;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 20, 17, 0.9)';
+    ctx.strokeStyle = '#7d5f24';
+    ctx.lineWidth = 3;
+    this.roundRect(ctx, fx, fy, fw, fh, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner brass trim
+    ctx.strokeStyle = 'rgba(242, 207, 126, 0.25)';
+    ctx.lineWidth = 1;
+    this.roundRect(ctx, fx + 5, fy + 5, fw - 10, fh - 10, 10);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawTurntableRings(ctx) {
+    for (const cap of CAPSTANS) {
+      const cx = this.boardX + (cap.cx + 1) * this.tileSize;
+      const cy = this.boardY + (cap.cy + 1) * this.tileSize;
+      const isHovered = this.hoverCapstan && this.hoverCapstan.id === cap.id;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, this.tileSize * 0.96, 0, Math.PI * 2);
+      ctx.strokeStyle = isHovered ? 'rgba(242, 207, 126, 0.7)' : 'rgba(212, 168, 75, 0.24)';
+      ctx.lineWidth = isHovered ? 2.5 : 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawBoardTiles(ctx, t, weather) {
+    const anim = this.engine.spinAnim;
+    let animCap = null;
+    let animAngle = 0;
+    const animSet = new Set();
+
+    if (anim) {
+      const elapsed = performance.now() - anim.startTime;
+      if (elapsed < anim.duration) {
+        const p = elapsed / anim.duration;
+        const ease = 1 - Math.pow(1 - p, 3);
+        animCap = CAPSTANS.find((c) => c.id === anim.capstanId);
+        // Rotate from -90 deg (where they came from) to 0 deg
+        animAngle = (ease - 1) * (Math.PI / 2) * anim.dir;
+        if (animCap) {
+          animSet.add(`${animCap.cx},${animCap.cy}`);
+          animSet.add(`${animCap.cx + 1},${animCap.cy}`);
+          animSet.add(`${animCap.cx},${animCap.cy + 1}`);
+          animSet.add(`${animCap.cx + 1},${animCap.cy + 1}`);
+        }
+      } else {
+        this.engine.spinAnim = null;
+      }
+    }
+
+    // Draw non-animating tiles first
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        if (animSet.has(`${x},${y}`)) continue;
+        const px = this.boardX + x * this.tileSize;
+        const py = this.boardY + y * this.tileSize;
+        this.drawSingleTile(ctx, this.engine.grid[y][x], px, py, t, weather);
+      }
+    }
+
+    // Draw animating 2x2 capstan group rotated around its hub
+    if (animCap) {
+      const hubX = this.boardX + (animCap.cx + 1) * this.tileSize;
+      const hubY = this.boardY + (animCap.cy + 1) * this.tileSize;
+      ctx.save();
+      ctx.translate(hubX, hubY);
+      ctx.rotate(animAngle);
+      ctx.translate(-hubX, -hubY);
+      for (let dy = 0; dy <= 1; dy++) {
+        for (let dx = 0; dx <= 1; dx++) {
+          const tx = animCap.cx + dx;
+          const ty = animCap.cy + dy;
+          const px = this.boardX + tx * this.tileSize;
+          const py = this.boardY + ty * this.tileSize;
+          this.drawSingleTile(ctx, this.engine.grid[ty][tx], px, py, t, weather);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  drawSingleTile(ctx, tile, px, py, t, weather) {
+    const s = this.tileSize;
+    const pad = 3;
+    const bx = px + pad;
+    const by = py + pad;
+    const bs = s - pad * 2;
+
+    const isHovered = this.hoverTile && this.hoverTile.x === tile.x && this.hoverTile.y === tile.y;
+    const isSelected = this.selectedTile && this.selectedTile.x === tile.x && this.selectedTile.y === tile.y;
+
+    ctx.save();
+
+    // Planter bed soil / stone base
+    if (tile.isCistern) {
+      ctx.fillStyle = '#183a44';
+    } else if (tile.moist) {
+      ctx.fillStyle = '#1c3228';
+    } else {
+      ctx.fillStyle = '#293026';
+    }
+    this.roundRect(ctx, bx, by, bs, bs, 8);
+    ctx.fill();
+
+    // Warmth subtle ember tint
+    if (tile.warm && !tile.isCistern) {
+      ctx.fillStyle = 'rgba(232, 122, 74, 0.14)';
+      this.roundRect(ctx, bx, by, bs, bs, 8);
+      ctx.fill();
+    }
+
+    // Frost overlay
+    if (tile.frosted) {
+      ctx.fillStyle = 'rgba(135, 215, 245, 0.18)';
+      this.roundRect(ctx, bx, by, bs, bs, 8);
+      ctx.fill();
+    }
+
+    // Border highlight
+    ctx.lineWidth = isSelected ? 2.5 : isHovered ? 2 : 1;
+    ctx.strokeStyle = isSelected
+      ? '#f2cf7e'
+      : isHovered
+      ? 'rgba(242, 207, 126, 0.7)'
+      : tile.frosted
+      ? 'rgba(145, 220, 250, 0.5)'
+      : 'rgba(95, 130, 112, 0.38)';
+    this.roundRect(ctx, bx, by, bs, bs, 8);
+    ctx.stroke();
+
+    // Cistern Fountain
+    if (tile.isCistern) {
+      this.drawCistern(ctx, px + s / 2, py + s / 2, s * 0.36, t);
+    }
+
+    // Brass Aqueduct Pipe
+    if (tile.pipe) {
+      this.drawPipe(ctx, px, py, s, tile.pipe, tile.pipeWet, t);
+    }
+
+    // Steam Lantern
+    if (tile.lantern) {
+      this.drawLantern(ctx, px + s / 2, py + s / 2, s, t);
+    }
+
+    // Botanical Specimen
+    if (tile.plant) {
+      this.drawPlant(ctx, tile, px + s / 2, py + s / 2, s, t);
+    }
+
+    // Blight & Blight Warning
+    if (tile.blight) {
+      this.drawBlight(ctx, px + s / 2, py + s / 2, s, t, false);
+    } else if (tile.blightWarning) {
+      this.drawBlight(ctx, px + s / 2, py + s / 2, s, t, true);
+    }
+
+    // Microclimate corner indicators
+    if (!tile.isCistern) {
+      ctx.font = `${Math.max(10, Math.floor(s * 0.16))}px sans-serif`;
+      if (tile.moist) {
+        ctx.fillStyle = '#58c7e8';
+        ctx.fillText('💧', bx + 4, by + bs - 5);
+      }
+      if (tile.warm) {
+        ctx.fillStyle = '#ff9966';
+        ctx.fillText('🔥', bx + bs - 16, by + bs - 5);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  drawCistern(ctx, cx, cy, r, t) {
+    ctx.save();
+    ctx.fillStyle = '#47686e';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#2fa4c7';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated water ripple
+    const ripple = (t * 0.9) % 1;
+    ctx.strokeStyle = `rgba(195, 245, 255, ${1 - ripple})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * (0.2 + ripple * 0.55), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawPipe(ctx, px, py, s, pipe, isWet, t) {
+    const cx = px + s / 2;
+    const cy = py + s / 2;
+    const conns = getPipeConnections(pipe);
+    const offsets = [
+      [0, -s / 2],
+      [s / 2, 0],
+      [0, s / 2],
+      [-s / 2, 0],
+    ];
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Outer brass pipe casing
+    ctx.strokeStyle = '#9e762c';
+    ctx.lineWidth = Math.max(8, s * 0.16);
+    ctx.beginPath();
+    for (const d of conns) {
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + offsets[d][0], cy + offsets[d][1]);
+    }
+    ctx.stroke();
+
+    // Inner water or dry hollow
+    ctx.strokeStyle = isWet ? '#4ad4f5' : '#1b2823';
+    ctx.lineWidth = Math.max(4, s * 0.08);
+    ctx.beginPath();
+    for (const d of conns) {
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + offsets[d][0], cy + offsets[d][1]);
+    }
+    ctx.stroke();
+
+    if (isWet) {
+      ctx.strokeStyle = `rgba(210, 250, 255, ${0.45 + 0.35 * Math.sin(t * 4)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Center brass flange
+    ctx.fillStyle = '#d4a84b';
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(5, s * 0.1), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawLantern(ctx, cx, cy, s, t) {
+    const pulse = 0.85 + 0.15 * Math.sin(t * 3.5);
+    ctx.save();
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, s * 0.45);
+    glow.addColorStop(0, `rgba(255, 175, 90, ${0.45 * pulse})`);
+    glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#c88d32';
+    ctx.strokeStyle = '#f2cf7e';
+    ctx.lineWidth = 1.5;
+    this.roundRect(ctx, cx - s * 0.14, cy - s * 0.18, s * 0.28, s * 0.36, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffd573';
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.08 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawPlant(ctx, tile, cx, cy, s, t) {
+    const p = tile.plant;
+    const def = PLANTS[p.id];
+    const stageRatio = 0.55 + (p.growth / def.maxGrowth) * 0.45;
+    const sway = Math.sin(t * 2 + tile.x * 0.9 + tile.y * 0.6) * 2.5;
+    const ready = p.growth >= def.maxGrowth;
+
+    ctx.save();
+
+    // Bloom Ready Halo
+    if (ready) {
+      const halo = 0.55 + 0.35 * Math.sin(t * 3);
+      ctx.strokeStyle = `rgba(242, 207, 126, ${halo})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.translate(cx + sway * 0.4, cy);
+    ctx.scale(stageRatio, stageRatio);
+
+    if (p.id === 'sun_orchid') {
+      // Leaves
+      ctx.fillStyle = '#2d8a62';
+      ctx.beginPath();
+      ctx.ellipse(-9, 10, 10, 4, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(9, 10, 10, 4, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      // Petals
+      ctx.fillStyle = def.color;
+      for (let i = 0; i < 5; i++) {
+        const ang = (i * Math.PI * 2) / 5 + sway * 0.01;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(ang) * 9, Math.sin(ang) * 9 - 4, 7, 4.5, ang, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = def.accent;
+      ctx.beginPath();
+      ctx.arc(0, -4, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.id === 'moon_fern') {
+      ctx.strokeStyle = def.color;
+      ctx.lineWidth = 3;
+      for (const dir of [-1, 0, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(0, 12);
+        ctx.quadraticCurveTo(dir * 14, -2, dir * 10 + sway * 0.5, -14);
+        ctx.stroke();
+      }
+      ctx.fillStyle = def.accent;
+      ctx.beginPath();
+      ctx.arc(sway * 0.3, -12, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.id === 'cinder_lotus') {
+      ctx.fillStyle = '#266d55';
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 15, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = def.color;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.ellipse(i * 4, -2, 5, 11, i * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = def.accent;
+      ctx.beginPath();
+      ctx.arc(0, -4, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.id === 'clock_pitcher') {
+      // Brass rimmed pitcher body
+      ctx.fillStyle = def.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 10, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = def.accent;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, -9, 9, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Tiny gear detail
+      ctx.fillStyle = def.accent;
+      ctx.beginPath();
+      ctx.arc(0, 3, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.id === 'crystal_moss') {
+      ctx.fillStyle = def.color;
+      for (const [ox, oy, r] of [[-7, 5, 7], [6, 6, 6], [0, -1, 8]]) {
+        ctx.beginPath();
+        ctx.arc(ox, oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = def.accent;
+      ctx.beginPath();
+      ctx.arc(-2, -3, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Growth pips & Health warning
+    const pipY = py + s * 0.36;
+    for (let i = 0; i < def.maxGrowth; i++) {
+      ctx.fillStyle = i < p.growth ? '#f2cf7e' : 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.arc(cx - ((def.maxGrowth - 1) * 5) + i * 10, pipY, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (p.health < p.maxHealth) {
+      ctx.fillStyle = '#ff6b6b';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('!', cx + s * 0.25, py - s * 0.22);
+    }
+  }
+
+  drawBlight(ctx, cx, cy, s, t, isWarning) {
+    const pulse = 0.7 + 0.3 * Math.sin(t * 4);
+    ctx.save();
+    ctx.fillStyle = isWarning
+      ? `rgba(210, 95, 165, ${0.22 * pulse})`
+      : `rgba(185, 55, 130, ${0.38 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isWarning ? '#e895c8' : '#ff6ec7';
+    for (let i = 0; i < (isWarning ? 3 : 5); i++) {
+      const a = t * 1.2 + (i * Math.PI * 2) / (isWarning ? 3 : 5);
+      const r = s * 0.18;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, isWarning ? 2.5 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawSunbeams(ctx, weather, t) {
+    if (weather.sunStrength <= 0) return;
+
+    const alpha = weather.sunStrength === 2 ? 0.18 : 0.11;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    for (let x = 0; x < GRID_COLS; x++) {
+      const tile = this.engine.grid[0][x];
+      if (!tile.sunlit) continue;
+      const bx = this.boardX + x * this.tileSize;
+      const grad = ctx.createLinearGradient(bx, 0, bx + this.tileSize, this.boardY + this.boardH);
+      grad.addColorStop(0, `rgba(255, 228, 130, ${alpha * 1.3})`);
+      grad.addColorStop(0.6, `rgba(255, 215, 110, ${alpha})`);
+      grad.addColorStop(1, 'rgba(255, 215, 110, 0.03)');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(bx + 4, 0);
+      ctx.lineTo(bx + this.tileSize - 4, 0);
+      ctx.lineTo(bx + this.tileSize, this.boardY + this.boardH);
+      ctx.lineTo(bx, this.boardY + this.boardH);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawCapstanHubs(ctx, t) {
+    for (const cap of CAPSTANS) {
+      const hx = this.boardX + (cap.cx + 1) * this.tileSize;
+      const hy = this.boardY + (cap.cy + 1) * this.tileSize;
+      const isHovered = this.hoverCapstan && this.hoverCapstan.id === cap.id;
+      const r = Math.max(13, this.tileSize * 0.2);
+
+      let extraAngle = 0;
+      if (this.engine.spinAnim && this.engine.spinAnim.capstanId === cap.id) {
+        const elapsed = performance.now() - this.engine.spinAnim.startTime;
+        const p = Math.min(1, elapsed / this.engine.spinAnim.duration);
+        extraAngle = p * (Math.PI / 2) * this.engine.spinAnim.dir;
+      }
+
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(extraAngle);
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.arc(0, 2, r + 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Capstan spokes
+      ctx.strokeStyle = isHovered ? '#ffe28a' : '#d4a84b';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (r + 5), Math.sin(a) * (r + 5));
+        ctx.stroke();
+      }
+
+      // Brass drum
+      const grad = ctx.createRadialGradient(-3, -3, 2, 0, 0, r);
+      grad.addColorStop(0, '#ffe394');
+      grad.addColorStop(0.65, '#c29238');
+      grad.addColorStop(1, '#6b4c16');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isHovered ? '#fff2be' : '#3a290b';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Center jewel
+      ctx.fillStyle = isHovered ? '#58e8c0' : '#2a6b58';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  drawMotes(ctx, w, h, weather, t) {
+    ctx.save();
+    for (const m of this.motes) {
+      m.x = (m.x + m.vx + 1) % 1;
+      m.y = (m.y + m.vy + 1) % 1;
+      const mx = m.x * w;
+      const my = m.y * h;
+      const alpha = 0.25 + 0.25 * Math.sin(t * 2 + m.phase);
+      ctx.fillStyle = weather.frost
+        ? `rgba(180, 235, 255, ${alpha})`
+        : `rgba(255, 230, 150, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+}
