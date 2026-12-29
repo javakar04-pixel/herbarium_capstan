@@ -102,7 +102,8 @@ export class ConservatoryRenderer {
     // 6. Capstan Brass Hubs (drawn above tile corners)
     this.drawCapstanHubs(ctx, t);
 
-    // 7. Heavy Botanical Barges
+    // 7. Active Ratchet Tow-Cables & Heavy Botanical Barges
+    this.drawRatchetCables(ctx);
     this.drawBarges(ctx, t);
 
     // 8. Player Botanist Character
@@ -316,6 +317,11 @@ export class ConservatoryRenderer {
     // Steam Lantern
     if (tile.lantern) {
       this.drawLantern(ctx, px + s / 2, py + s / 2, s, t);
+    }
+
+    // Pressed Flora Ratchet Capstan
+    if (tile.floraCapstan) {
+      this.drawFloraCapstan(ctx, px + s / 2, py + s / 2, s, tile.floraCapstan);
     }
 
     // Botanical Specimen
@@ -662,6 +668,127 @@ export class ConservatoryRenderer {
       ctx.fill();
 
       ctx.restore();
+    }
+  }
+
+  drawFloraCapstan(ctx, cx, cy, s, fc) {
+    const r = Math.max(13, s * 0.34);
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Cast-iron baseplate
+    ctx.fillStyle = '#1b2622';
+    ctx.strokeStyle = '#7d5f24';
+    ctx.lineWidth = 1.5;
+    this.roundRect(ctx, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rotating 8-tooth ratchet wheel
+    ctx.save();
+    ctx.rotate(fc.angle);
+    ctx.fillStyle = '#b98932';
+    ctx.strokeStyle = '#f2cf7e';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    const teeth = 8;
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i * Math.PI * 2) / teeth;
+      const a1 = a0 + (Math.PI * 2) / (teeth * 2.2);
+      const rOuter = r * 0.98;
+      const rInner = r * 0.72;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * rInner, Math.sin(a0) * rInner);
+      else ctx.lineTo(Math.cos(a0) * rInner, Math.sin(a0) * rInner);
+      ctx.lineTo(Math.cos(a0) * rOuter, Math.sin(a0) * rOuter);
+      ctx.lineTo(Math.cos(a1) * rInner, Math.sin(a1) * rInner);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Glass-sealed Pressed Flora Medallion in center
+    ctx.fillStyle = '#16382d';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pressed fern & golden petal inside glass
+    ctx.save();
+    ctx.rotate(fc.angle * 0.25);
+    ctx.strokeStyle = '#7ce6b8';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.34);
+    ctx.quadraticCurveTo(-r * 0.14, 0, 0, -r * 0.34);
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.1);
+      ctx.lineTo(side * r * 0.22, -r * 0.02);
+      ctx.moveTo(0, -r * 0.08);
+      ctx.lineTo(side * r * 0.18, -r * 0.2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ffd56b';
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.32, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Glass specular rim
+    ctx.strokeStyle = 'rgba(205, 248, 235, 0.65)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Spring-loaded brass locking pawl on upper-right
+    const kick = fc.cableTimer > 0.55 ? -0.25 : 0;
+    ctx.save();
+    ctx.translate(r * 0.92, -r * 0.72);
+    ctx.rotate(kick);
+    ctx.strokeStyle = '#ffe28a';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-r * 0.36, r * 0.22);
+    ctx.stroke();
+    ctx.fillStyle = '#d4a84b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  drawRatchetCables(ctx) {
+    const s = this.tileSize;
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const fc = this.engine.grid[y][x].floraCapstan;
+        if (!fc || fc.cableTimer <= 0 || !fc.cableBargeId) continue;
+        const barge = this.engine.barges.find((b) => b.id === fc.cableBargeId);
+        if (!barge) continue;
+
+        const sx = this.boardX + (x + 0.5) * s;
+        const sy = this.boardY + (y + 0.5) * s;
+        const tx = this.boardX + (barge.drawX + 0.5) * s;
+        const ty = this.boardY + (barge.drawY + 0.5) * s;
+        const alpha = Math.min(1, fc.cableTimer * 2);
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(242, 207, 126, ${alpha})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 

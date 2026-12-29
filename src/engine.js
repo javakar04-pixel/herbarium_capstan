@@ -80,6 +80,7 @@ export class GameEngine {
           isMooring: false,
           pipe: null,
           lantern: false,
+          floraCapstan: null,
           plant: null,
           blight: false,
           blightSeverity: 0,
@@ -110,6 +111,13 @@ export class GameEngine {
     this.grid[1][2].plant = { id: 'sun_orchid', growth: 1, health: 2, maxHealth: 2 };
     this.grid[2][5].plant = { id: 'moon_fern', growth: 1, health: 2, maxHealth: 2 };
     this.grid[2][6].pipe = { kind: 'straight', rot: 0 };
+    this.grid[4][0].floraCapstan = {
+      notches: 0,
+      angle: 0,
+      targetAngle: 0,
+      cableBargeId: null,
+      cableTimer: 0,
+    };
 
     this.recomputeMicroclimate();
     this.addLog('Welcome to the Royal Conservatory. Reach 100 Prestige in 12 cycles!', 'good');
@@ -146,6 +154,7 @@ export class GameEngine {
     if (this.getBargeAt(nx, ny)) return { ok: false, reason: 'Another Heavy Barge is in the way.' };
     if (dest.plant) return { ok: false, reason: 'Specimen bed blocks the barge.' };
     if (dest.lantern) return { ok: false, reason: 'Steam Lantern blocks the barge.' };
+    if (dest.floraCapstan) return { ok: false, reason: 'Flora Ratchet Capstan blocks the barge.' };
 
     barge.x = nx;
     barge.y = ny;
@@ -167,6 +176,16 @@ export class GameEngine {
       const rate = Math.min(1, dt * 14);
       b.drawX += (b.x - b.drawX) * rate;
       b.drawY += (b.y - b.drawY) * rate;
+    }
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const fc = this.grid[y][x].floraCapstan;
+        if (!fc) continue;
+        fc.angle += (fc.targetAngle - fc.angle) * Math.min(1, dt * 14);
+        if (fc.cableTimer > 0) {
+          fc.cableTimer = Math.max(0, fc.cableTimer - dt);
+        }
+      }
     }
   }
 
@@ -425,6 +444,7 @@ export class GameEngine {
       return {
         pipe: t.pipe ? { ...t.pipe, rot: (t.pipe.rot + (dir > 0 ? 1 : 3)) % 4 } : null,
         lantern: t.lantern,
+        floraCapstan: t.floraCapstan ? { ...t.floraCapstan } : null,
         plant: t.plant ? { ...t.plant } : null,
         blight: t.blight,
         blightSeverity: t.blightSeverity,
@@ -440,6 +460,7 @@ export class GameEngine {
       const src = snapshots[srcIdx];
       dest.pipe = src.pipe;
       dest.lantern = src.lantern;
+      dest.floraCapstan = src.floraCapstan;
       dest.plant = src.plant;
       dest.blight = src.blight;
       dest.blightSeverity = src.blightSeverity;
@@ -491,6 +512,7 @@ export class GameEngine {
     if (this.getBargeAt(x, y)) return { ok: false, reason: 'A Heavy Barge occupies this bed.' };
     if (tile.plant) return { ok: false, reason: 'Bed already holds a specimen.' };
     if (tile.lantern) return { ok: false, reason: 'Bed holds a Steam Lantern.' };
+    if (tile.floraCapstan) return { ok: false, reason: 'Bed holds a Flora Ratchet Capstan.' };
     if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
     if (this.dew < def.costDew) return { ok: false, reason: `Need ${def.costDew} Dew.` };
 
@@ -539,6 +561,7 @@ export class GameEngine {
       if (tile.lantern) return { ok: false, reason: 'Steam Lantern already installed here.' };
       if (this.getBargeAt(x, y)) return { ok: false, reason: 'Push the Heavy Barge off this bed first.' };
       if (tile.plant) return { ok: false, reason: 'Clear the specimen before placing a Lantern.' };
+      if (tile.floraCapstan) return { ok: false, reason: 'Bed holds a Flora Ratchet Capstan.' };
       if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
       if (this.brass < tool.costBrass) return { ok: false, reason: `Need ${tool.costBrass} Brass.` };
       this.ap -= 1;
@@ -546,6 +569,28 @@ export class GameEngine {
       tile.lantern = true;
       this.recomputeMicroclimate();
       this.addLog(`Lit Steam Lantern at (${x + 1}, ${y + 1}).`, 'good');
+      return { ok: true };
+    }
+
+    if (toolId === 'flora_capstan') {
+      if (tile.floraCapstan) {
+        return this.crankFloraCapstan(x, y);
+      }
+      if (this.getBargeAt(x, y)) return { ok: false, reason: 'Push the Heavy Barge off this bed first.' };
+      if (tile.plant) return { ok: false, reason: 'Clear the specimen before placing a Flora Ratchet.' };
+      if (tile.lantern) return { ok: false, reason: 'Bed holds a Steam Lantern.' };
+      if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
+      if (this.brass < tool.costBrass) return { ok: false, reason: `Need ${tool.costBrass} Brass.` };
+      this.ap -= 1;
+      this.brass -= tool.costBrass;
+      tile.floraCapstan = {
+        notches: 0,
+        angle: 0,
+        targetAngle: 0,
+        cableBargeId: null,
+        cableTimer: 0,
+      };
+      this.addLog(`Installed Pressed Flora Ratchet Capstan at (${x + 1}, ${y + 1}).`, 'good');
       return { ok: true };
     }
 
@@ -568,6 +613,59 @@ export class GameEngine {
     }
 
     return { ok: false, reason: 'Select a bed or tool.' };
+  }
+
+  crankFloraCapstan(x, y) {
+    if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
+    const tile = this.getTile(x, y);
+    if (!tile || !tile.floraCapstan) return { ok: false, reason: 'No Flora Ratchet Capstan here.' };
+    if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
+
+    // Find nearest unmoored Heavy Barge aligned along N, E, S, W
+    let targetBarge = null;
+    let bestDist = Infinity;
+    for (const d of DIRS) {
+      for (let step = 1; step < Math.max(GRID_COLS, GRID_ROWS); step++) {
+        const sx = x + d.dx * step;
+        const sy = y + d.dy * step;
+        if (!this.inBounds(sx, sy)) break;
+        const b = this.getBargeAt(sx, sy);
+        if (b && !b.moored) {
+          if (step < bestDist) {
+            bestDist = step;
+            targetBarge = b;
+          }
+          break;
+        }
+      }
+    }
+
+    if (!targetBarge) {
+      return { ok: false, reason: 'No unmoored Heavy Barge aligned with this Flora Ratchet.' };
+    }
+    if (bestDist <= 1) {
+      return { ok: false, reason: 'Heavy Barge is already directly adjacent to the winch.' };
+    }
+
+    const stepX = Math.sign(x - targetBarge.x);
+    const stepY = Math.sign(y - targetBarge.y);
+    const pullRes = this.tryPushBarge(targetBarge, stepX, stepY);
+    if (!pullRes.ok) {
+      return pullRes;
+    }
+
+    this.ap -= 1;
+    const fc = tile.floraCapstan;
+    fc.notches += 1;
+    fc.targetAngle += Math.PI / 4;
+    fc.cableBargeId = targetBarge.id;
+    fc.cableTimer = 0.85;
+
+    this.addLog(
+      `Flora Ratchet (${x + 1}, ${y + 1}) reeled ${targetBarge.name} 1 tile closer!`,
+      'good'
+    );
+    return { ok: true, moored: pullRes.moored, barge: targetBarge };
   }
 
   harvestPlant(x, y) {

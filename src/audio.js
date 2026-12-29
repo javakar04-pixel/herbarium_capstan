@@ -85,6 +85,14 @@ class ConservatoryAudio {
     this.playTone(440, 0.2, 'sine', 0.08, 0.07);
     this.playTone(659.25, 0.28, 'sine', 0.08, 0.14);
   }
+
+  playRatchet() {
+    // Crisp metallic ratchet pawl clicks + low winch tension
+    this.playTone(520, 0.04, 'square', 0.05, 0);
+    this.playTone(680, 0.04, 'square', 0.05, 0.055);
+    this.playTone(840, 0.05, 'triangle', 0.06, 0.11);
+    this.playTone(130, 0.16, 'triangle', 0.09, 0.03);
+  }
 }
 
 export const audio = new ConservatoryAudio();

@@ -152,6 +152,14 @@ export const TOOLS = {
     costText: '2 Brass',
     desc: 'Warms its bed & 4 orthogonal neighbors against Frost Night.',
   },
+  flora_capstan: {
+    id: 'flora_capstan',
+    name: 'Flora Ratchet',
+    icon: '☸',
+    costBrass: 2,
+    costText: '2 Brass / 1 Turn',
+    desc: 'Pressed-flora ratchet winch. Click placed machine to reel in an aligned Heavy Barge 1 tile.',
+  },
   mist_purge: {
     id: 'mist_purge',
     name: 'Steam Purge',
