@@ -174,6 +174,31 @@ function syncPaletteActive() {
   });
 }
 
+function syncAlertBadge() {
+  const elAlert = document.getElementById('hud-alert');
+  const sentryAlert = engine.sentries.some((s) => s.state === 'alert');
+  const weather = engine.getWeather(0);
+  const hasBlight = engine.grid.some((row) => row.some((t) => t.blight));
+
+  elAlert.className = 'hud-alert';
+  if (sentryAlert) {
+    elAlert.classList.add('danger');
+    elAlert.textContent = '🚨 Sentry Alert!';
+  } else if (hasBlight || engine.sporeClouds.length > 0) {
+    elAlert.classList.add('warn');
+    elAlert.textContent =
+      engine.sporeClouds.length > 0
+        ? `☣ ${engine.sporeClouds.length} Spore Drift`
+        : '☣ Blight Active';
+  } else if (weather.frost) {
+    elAlert.classList.add('warn');
+    elAlert.textContent = '❄ Frost Night';
+  } else {
+    elAlert.classList.add('nominal');
+    elAlert.textContent = '✦ Nominal';
+  }
+}
+
 function updateHUD() {
   const weather = engine.getWeather(0);
   const nextWeather = engine.getWeather(1);
@@ -201,6 +226,11 @@ function updateHUD() {
 
   elPrismWestLabel.textContent = PRISM_POSITIONS[engine.prismWest].label;
   elPrismEastLabel.textContent = PRISM_POSITIONS[engine.prismEast].label;
+
+  const mooredCount = engine.barges.filter((b) => b.moored).length;
+  document.getElementById('obj-progress').textContent =
+    `✿ ${engine.prestige}/${engine.targetPrestige} · ⚓ ${mooredCount}/${engine.barges.length}`;
+  syncAlertBadge();
 
   elLog.innerHTML = '';
   for (const entry of engine.logs.slice(0, 18)) {
@@ -500,6 +530,11 @@ btnCapCW.addEventListener('click', () => {
 
 document.getElementById('btn-menu').addEventListener('click', () => {
   startScreen.classList.remove('hidden');
+});
+
+document.getElementById('btn-hud-restart').addEventListener('click', () => {
+  audio.playCapstanSpin();
+  restartConservatory(engine.level);
 });
 
 btnAudio.addEventListener('click', () => {
@@ -842,6 +877,7 @@ function loop(now) {
       showToast('Acoustic Sentry intercepted you!');
       updateHUD();
     }
+    syncAlertBadge();
 
     const sporeRes = engine.updateSporeClouds(dt);
     if (sporeRes.contaminated) {

@@ -88,6 +88,7 @@
 
       <div class="header-actions">
         <button id="btn-menu" class="icon-btn" title="Start Screen / Menu">☰</button>
+        <button id="btn-hud-restart" class="icon-btn" title="Restart Current Level">↺</button>
         <button id="btn-tutorial" class="icon-btn" title="Capstan &amp; Sentry Tutorial">🎓</button>
         <button id="btn-audio" class="icon-btn" title="Toggle Conservatory Audio">🔊</button>
         <button id="btn-guide" class="icon-btn" title="Botanical Field Guide">?</button>
@@ -103,11 +104,15 @@
       <section class="canvas-wrap" aria-label="Conservatory Floor">
         <canvas id="game-canvas"></canvas>
 
-        <!-- Floating Roof Prism Controls -->
+        <!-- Floating Roof Prism & Objective/Alert HUD -->
         <div class="prism-bar">
           <button id="btn-prism-west" class="prism-btn" title="Shift West Roof Sun-Prism (1st shift/cycle free)">
             ☀ West Prism: <span id="prism-west-label">Center</span>
           </button>
+          <div id="objective-hud" class="objective-hud">
+            <span id="obj-progress">✿ 0/35 · ⚓ 0/2</span>
+            <span id="hud-alert" class="hud-alert nominal">✦ Nominal</span>
+          </div>
           <button id="btn-prism-east" class="prism-btn" title="Shift East Roof Sun-Prism (1st shift/cycle free)">
             ☀ East Prism: <span id="prism-east-label">Center</span>
           </button>
