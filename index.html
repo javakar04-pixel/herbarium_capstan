@@ -8,221 +8,134 @@
 </head>
 <body>
   <div id="app">
-    <!-- Top Brass & Glass Header -->
+    <!-- Top HUD -->
     <header class="top-bar">
       <div class="brand">
         <div class="brand-crest" aria-hidden="true">⚙</div>
         <div>
           <h1>Herbarium Capstan</h1>
-          <p id="level-subtitle" class="subtitle">Level 1 · Conservatory Training Room</p>
+          <p id="hud-level" class="subtitle">Level 1 · Training Conservatory</p>
         </div>
       </div>
 
       <div class="hud-meters">
-        <div class="meter prestige-meter" title="Reach 100 Botanical Prestige to win the Royal Exhibition">
-          <div class="meter-label">
-            <span>✿ Prestige</span>
-            <strong id="prestige-val">0 / 100</strong>
-          </div>
-          <div class="progress-track">
-            <div id="prestige-bar" class="progress-fill"></div>
-          </div>
-        </div>
-
-        <div class="stat-pill" title="Conservatory Cycle (12 Cycles total)">
-          <span class="pill-icon">◷</span>
+        <div class="stat-pill" title="Heavy Barges delivered to Destination Docks">
+          <span class="pill-icon">⚓</span>
           <div>
-            <small>Cycle</small>
-            <strong id="cycle-val">1 / 12</strong>
+            <small>Barges Docked</small>
+            <strong id="hud-barges">0 / 1</strong>
           </div>
         </div>
 
-        <div class="stat-pill weather-pill" title="Current & Forecasted Conservatory Light/Weather">
-          <span id="weather-icon" class="pill-icon">☀</span>
+        <div class="stat-pill" title="Current Water Flow Direction &amp; Shift Timer">
+          <span id="hud-current-icon" class="pill-icon">🌊</span>
           <div>
-            <small id="weather-next">Next: Noon</small>
-            <strong id="weather-val">Morning Sun</strong>
+            <small id="hud-current-timer">Shift in 9s</small>
+            <strong id="hud-current">→ Gentle East Flow</strong>
           </div>
         </div>
 
-        <div class="stat-pill ap-pill" title="Brass Turns (Action Points) remaining this cycle">
-          <span class="pill-icon">⚙</span>
+        <div class="stat-pill" title="Sentry Alert Status">
+          <span class="pill-icon">👁</span>
           <div>
-            <small>Brass Turns</small>
-            <strong id="ap-val">4 / 4</strong>
+            <small>Sentries</small>
+            <strong id="hud-sentry" class="status-calm">✦ Calm</strong>
           </div>
         </div>
 
-        <div class="stat-pill dew-pill" title="Botanical Dew (used to plant specimens)">
-          <span class="pill-icon">💧</span>
+        <div class="stat-pill" title="Green Spore-Drift Contamination Progress">
+          <span class="pill-icon">☣</span>
           <div>
-            <small>Dew</small>
-            <strong id="dew-val">6</strong>
+            <small>Spore Drift</small>
+            <strong id="hud-spores">12%</strong>
           </div>
         </div>
 
-        <div class="stat-pill brass-pill" title="Refined Brass (used to build aqueducts & lanterns)">
-          <span class="pill-icon">⬡</span>
-          <div>
-            <small>Brass</small>
-            <strong id="brass-val">5</strong>
-          </div>
-        </div>
-
-        <div class="stat-pill integrity-pill" title="Conservatory Glass Integrity">
-          <span class="pill-icon">❖</span>
+        <div class="stat-pill" title="Botanist Stealth Integrity">
+          <span class="pill-icon">♥</span>
           <div>
             <small>Integrity</small>
-            <strong id="integrity-val">5 / 5</strong>
-          </div>
-        </div>
-
-        <div class="stat-pill current-pill" title="Shifting Water Current affecting Heavy Barges">
-          <span id="current-icon" class="pill-icon">🌊</span>
-          <div>
-            <small id="current-next">Next: ↓ Southward</small>
-            <strong id="current-val">→ Eastward</strong>
+            <strong id="hud-integrity">3 / 3</strong>
           </div>
         </div>
       </div>
 
       <div class="header-actions">
-        <button id="btn-menu" class="icon-btn" title="Start Screen / Menu">☰</button>
-        <button id="btn-hud-restart" class="icon-btn" title="Restart Current Level">↺</button>
-        <button id="btn-tutorial" class="icon-btn" title="Capstan &amp; Sentry Tutorial">🎓</button>
-        <button id="btn-audio" class="icon-btn" title="Toggle Conservatory Audio">🔊</button>
-        <button id="btn-guide" class="icon-btn" title="Botanical Field Guide">?</button>
-        <button id="btn-end-cycle" class="primary-btn">
-          <span>Advance Cycle</span>
-          <small>Space</small>
-        </button>
+        <button id="btn-pause" class="icon-btn" title="Pause / Resume (P)">⏸</button>
+        <button id="btn-restart" class="icon-btn" title="Restart Level">↺</button>
+        <button id="btn-audio" class="icon-btn" title="Toggle Sound">🔊</button>
+        <button id="btn-help" class="icon-btn" title="How to Play">?</button>
+        <button id="btn-menu" class="primary-btn">Main Menu</button>
       </div>
     </header>
 
-    <!-- Main Conservatory Stage -->
+    <!-- Playable Conservatory Stage -->
     <main class="stage-layout">
-      <section class="canvas-wrap" aria-label="Conservatory Floor">
+      <section class="canvas-wrap">
         <canvas id="game-canvas"></canvas>
-
-        <!-- Floating Roof Prism & Objective/Alert HUD -->
-        <div class="prism-bar">
-          <button id="btn-prism-west" class="prism-btn" title="Shift West Roof Sun-Prism (1st shift/cycle free)">
-            ☀ West Prism: <span id="prism-west-label">Center</span>
-          </button>
-          <div id="objective-hud" class="objective-hud">
-            <span id="obj-progress">✿ 0/35 · ⚓ 0/2</span>
-            <span id="hud-alert" class="hud-alert nominal">✦ Nominal</span>
-          </div>
-          <button id="btn-prism-east" class="prism-btn" title="Shift East Roof Sun-Prism (1st shift/cycle free)">
-            ☀ East Prism: <span id="prism-east-label">Center</span>
-          </button>
-        </div>
-
-        <!-- Toast / Event Banner -->
         <div id="toast-banner" class="toast-banner hidden"></div>
       </section>
 
-      <!-- Right Tactical Inspector -->
-      <aside class="inspector-panel">
-        <div class="panel-card" id="tile-inspector">
-          <div class="panel-header">
-            <h2 id="insp-title">Conservatory Bed</h2>
-            <span id="insp-coords" class="badge">(--, --)</span>
-          </div>
-          <p id="insp-desc" class="insp-desc">
-            Hover or click any planter bed, brass capstan, or aqueduct to inspect its microclimate.
-          </p>
+      <aside class="side-panel">
+        <div class="panel-card">
+          <h2>Mission Objectives</h2>
+          <ul id="hud-objectives" class="obj-list"></ul>
+        </div>
 
-          <div id="insp-climate" class="climate-grid hidden">
-            <div class="climate-chip" id="chip-light">☀ Sun</div>
-            <div class="climate-chip" id="chip-water">💧 Moist</div>
-            <div class="climate-chip" id="chip-warmth">🔥 Warm</div>
-            <div class="climate-chip" id="chip-blight">✦ Clear</div>
+        <div class="panel-card">
+          <h2>Capstan Controls</h2>
+          <p id="cap-status" class="cap-status">Walk near a Pressed-Flora Capstan to operate it.</p>
+          <div class="cap-actions">
+            <button id="btn-cap-e" class="action-btn">⚙ Connect / Pull (E)</button>
+            <button id="btn-cap-r" class="action-btn">↻ Dir (R)</button>
+            <button id="btn-cap-x" class="danger-btn">✕ Unhook (X)</button>
           </div>
+        </div>
 
-          <div id="insp-specimen" class="specimen-box hidden">
-            <div class="specimen-head">
-              <strong id="spec-name">Specimen</strong>
-              <span id="spec-stage" class="badge">Seedling</span>
-            </div>
-            <div class="progress-track small-track">
-              <div id="spec-growth-bar" class="progress-fill"></div>
-            </div>
-            <p id="spec-status" class="spec-status"></p>
-            <div class="spec-actions">
-              <button id="btn-harvest" class="action-btn hidden">✿ Harvest Bloom</button>
-              <button id="btn-uproot" class="danger-btn">✕ Clear Bed</button>
-            </div>
-          </div>
-
-          <div id="insp-capstan" class="capstan-box hidden">
-            <p class="capstan-hint">Rotates the 4 surrounding planter beds &amp; aqueducts 90° (1 Brass Turn).</p>
-            <div class="capstan-btns">
-              <button id="btn-cap-ccw" class="action-btn">↺ Turn CCW</button>
-              <button id="btn-cap-cw" class="action-btn">↻ Turn CW</button>
-            </div>
+        <div class="panel-card">
+          <h2>Controls</h2>
+          <div class="controls-grid">
+            <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+            <span><kbd>E</kbd> Connect / Pull</span>
+            <span><kbd>R</kbd> Pull Direction</span>
+            <span><kbd>X</kbd> Disconnect Rope</span>
+            <span><kbd>P</kbd> Pause / Resume</span>
           </div>
         </div>
 
         <div class="panel-card log-card">
-          <div class="panel-header">
-            <h2>Conservatory Log</h2>
-          </div>
+          <h2>Conservatory Log</h2>
           <ul id="event-log" class="event-log"></ul>
         </div>
       </aside>
     </main>
-
-    <!-- Bottom Botanical & Brassware Dock -->
-    <footer class="tool-dock">
-      <div class="dock-group">
-        <span class="dock-title">Botanical Specimens <small>(Dew)</small></span>
-        <div id="plant-palette" class="tool-list"></div>
-      </div>
-      <div class="dock-divider"></div>
-      <div class="dock-group">
-        <span class="dock-title">Brassware &amp; Care <small>(Brass / Turns)</small></span>
-        <div id="tool-palette" class="tool-list"></div>
-      </div>
-    </footer>
   </div>
 
-  <!-- Start Screen Overlay -->
-  <div id="start-screen" class="start-screen">
-    <div class="start-arch">
-      <div class="start-emblem" aria-hidden="true">⚙</div>
-      <p class="start-kicker">Royal Botanical Society · Glasshouse IV</p>
-      <h1 class="start-title">Herbarium Capstan</h1>
-      <p class="start-tagline">
-        Rotate brass capstans, steer roof sun-prisms, and channel aqueducts to bring rare botanicals to bloom.
+  <!-- Main Menu Overlay -->
+  <div id="main-menu" class="menu-overlay">
+    <div class="menu-card">
+      <div class="menu-emblem" aria-hidden="true">⚙</div>
+      <p class="menu-kicker">Botanical Glasshouse Strategy</p>
+      <h1 class="menu-title">Herbarium Capstan</h1>
+      <p class="menu-desc">
+        Operate pressed-flora capstans, haul heavy barges through shifting canal currents, and evade sound-sensitive sentries.
       </p>
 
       <div class="level-select">
-        <button id="btn-lvl-1" class="level-pill active">Level 1: Training Room</button>
-        <button id="btn-lvl-2" class="level-pill">Level 2: Spore Drift Conservatory</button>
+        <button id="btn-lvl-1" class="level-pill active">Level 1: Training Conservatory</button>
+        <button id="btn-lvl-2" class="level-pill locked">🔒 Level 2: Spore Drift Conservatory</button>
       </div>
 
-      <div class="start-menu">
-        <button id="btn-start-play" class="start-btn start-btn-primary">
-          <span>▶ Play</span>
-        </button>
-        <button id="btn-start-tutorial" class="start-btn">
-          <span>🎓 Tutorial: Capstans &amp; Sentries</span>
-        </button>
-        <button id="btn-start-instructions" class="start-btn">
-          <span>📖 Instructions</span>
-        </button>
-        <button id="btn-start-sound" class="start-btn">
-          <span id="start-sound-label">🔊 Sound: On</span>
-        </button>
-        <button id="btn-start-restart" class="start-btn">
-          <span>↺ Restart</span>
-        </button>
+      <div class="menu-buttons">
+        <button id="btn-play" class="menu-btn menu-btn-primary">▶ Play</button>
+        <button id="btn-howto" class="menu-btn">📖 How to Play</button>
+        <button id="btn-sound-menu" class="menu-btn"><span id="menu-sound-label">🔊 Sound: On</span></button>
+        <button id="btn-exit" class="menu-btn">✕ Exit</button>
       </div>
     </div>
   </div>
 
-  <!-- Field Guide / Welcome / Victory Modal -->
+  <!-- Modal (How to Play, Pause, Win, Lose, Exit) -->
   <div id="modal-overlay" class="modal-overlay hidden">
     <div class="modal-card">
       <button id="modal-close" class="modal-close" aria-label="Close">✕</button>
@@ -230,6 +143,10 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js"></script>
+  <script defer src="src/data.js"></script>
+  <script defer src="src/audio.js"></script>
+  <script defer src="src/engine.js"></script>
+  <script defer src="src/renderer.js"></script>
+  <script defer src="src/main.js"></script>
 </body>
 </html>

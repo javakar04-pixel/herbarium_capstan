@@ -1,3 +1,6 @@
+(() => {
+const HC = (globalThis.HC = globalThis.HC || {});
+
 class ConservatoryAudio {
   constructor() {
     this.ctx = null;
@@ -38,46 +41,21 @@ class ConservatoryAudio {
     osc.stop(now + duration + 0.02);
   }
 
-  playCapstanSpin() {
-    this.playTone(180, 0.09, 'triangle', 0.1, 0);
-    this.playTone(240, 0.09, 'triangle', 0.09, 0.05);
-    this.playTone(320, 0.12, 'sine', 0.07, 0.11);
+  playConnect() {
+    this.playTone(360, 0.08, 'triangle', 0.07, 0);
+    this.playTone(540, 0.12, 'sine', 0.07, 0.05);
   }
 
-  playPlant() {
-    this.playTone(440, 0.12, 'sine', 0.06, 0);
-    this.playTone(587.33, 0.16, 'sine', 0.06, 0.05);
+  playDisconnect() {
+    this.playTone(420, 0.07, 'sine', 0.05, 0);
+    this.playTone(280, 0.1, 'sine', 0.05, 0.04);
   }
 
-  playHarvest() {
-    this.playTone(523.25, 0.18, 'sine', 0.07, 0);
-    this.playTone(659.25, 0.2, 'sine', 0.07, 0.06);
-    this.playTone(783.99, 0.28, 'triangle', 0.08, 0.12);
-    this.playTone(1046.5, 0.35, 'sine', 0.06, 0.18);
-  }
-
-  playPrism() {
-    this.playTone(880, 0.18, 'sine', 0.05, 0);
-    this.playTone(1174.66, 0.22, 'sine', 0.04, 0.04);
-  }
-
-  playBrassPlace() {
-    this.playTone(290, 0.08, 'square', 0.04, 0);
-    this.playTone(410, 0.12, 'triangle', 0.07, 0.04);
-  }
-
-  playCycleBell() {
-    this.playTone(392, 0.28, 'sine', 0.07, 0);
-    this.playTone(587.33, 0.36, 'sine', 0.06, 0.09);
-  }
-
-  playError() {
-    this.playTone(160, 0.14, 'sawtooth', 0.04, 0);
-  }
-
-  playBargePush() {
-    this.playTone(110, 0.14, 'triangle', 0.11, 0);
-    this.playTone(85, 0.18, 'sine', 0.1, 0.05);
+  playRatchet() {
+    this.playTone(520, 0.04, 'square', 0.05, 0);
+    this.playTone(680, 0.04, 'square', 0.05, 0.055);
+    this.playTone(840, 0.05, 'triangle', 0.06, 0.11);
+    this.playTone(130, 0.16, 'triangle', 0.09, 0.03);
   }
 
   playBargeMoor() {
@@ -86,18 +64,27 @@ class ConservatoryAudio {
     this.playTone(659.25, 0.28, 'sine', 0.08, 0.14);
   }
 
-  playRatchet() {
-    // Crisp metallic ratchet pawl clicks + low winch tension
-    this.playTone(520, 0.04, 'square', 0.05, 0);
-    this.playTone(680, 0.04, 'square', 0.05, 0.055);
-    this.playTone(840, 0.05, 'triangle', 0.06, 0.11);
-    this.playTone(130, 0.16, 'triangle', 0.09, 0.03);
-  }
-
   playSentryAlert() {
     this.playTone(740, 0.1, 'sawtooth', 0.05, 0);
     this.playTone(580, 0.14, 'sawtooth', 0.05, 0.11);
   }
+
+  playVictory() {
+    this.playTone(523.25, 0.18, 'sine', 0.07, 0);
+    this.playTone(659.25, 0.2, 'sine', 0.07, 0.08);
+    this.playTone(783.99, 0.24, 'triangle', 0.08, 0.16);
+    this.playTone(1046.5, 0.36, 'sine', 0.07, 0.24);
+  }
+
+  playFail() {
+    this.playTone(240, 0.18, 'sawtooth', 0.06, 0);
+    this.playTone(170, 0.28, 'sawtooth', 0.06, 0.15);
+  }
+
+  playError() {
+    this.playTone(160, 0.14, 'sawtooth', 0.04, 0);
+  }
 }
 
-export const audio = new ConservatoryAudio();
+HC.audio = new ConservatoryAudio();
+})();
