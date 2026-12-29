@@ -729,6 +729,35 @@ html, body {
   filter: brightness(1.14);
 }
 
+.tutorial-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tutorial-dot {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tutorial-dot.active {
+  background: var(--brass-bright);
+}
+
+.tutorial-callout {
+  background: rgba(9, 23, 20, 0.85);
+  border: 1px solid var(--iron);
+  border-left: 3px solid var(--brass);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 10px 0 14px;
+  font-size: 0.84rem;
+  color: var(--parchment);
+  line-height: 1.45;
+}
+
 @media (max-width: 980px) {
   .stage-layout {
     grid-template-columns: 1fr 240px;

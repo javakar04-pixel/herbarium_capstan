@@ -502,6 +502,10 @@ document.getElementById('btn-start-play').addEventListener('click', () => {
   startScreen.classList.add('hidden');
 });
 
+document.getElementById('btn-start-tutorial').addEventListener('click', () => {
+  showTutorialModal(0);
+});
+
 document.getElementById('btn-start-instructions').addEventListener('click', () => {
   showGuideModal();
 });
@@ -517,6 +521,7 @@ document.getElementById('btn-start-restart').addEventListener('click', () => {
   restartConservatory();
 });
 
+document.getElementById('btn-tutorial').addEventListener('click', () => showTutorialModal(0));
 document.getElementById('btn-guide').addEventListener('click', showGuideModal);
 document.getElementById('modal-close').addEventListener('click', () => {
   modalOverlay.classList.add('hidden');
@@ -590,6 +595,94 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => {
   keysDown.clear();
 });
+
+const TUTORIAL_STEPS = [
+  {
+    title: '1. Operating Grand Brass Capstans',
+    body: `
+      <p>The conservatory floor holds <strong>4 Grand Brass Capstans</strong>, each framing a 2×2 turntable of planter beds, aqueducts, and Heavy Barges.</p>
+      <ul>
+        <li><strong>Click a Capstan Hub</strong>: Left-click rotates its 4 beds 90° clockwise; right-click rotates counter-clockwise (costs <strong>1 Brass Turn</strong>).</li>
+        <li><strong>Floor Switches ([E])</strong>: Walk your Botanist (<strong>WASD / Arrows</strong>) next to any brass floor switch and press <strong>E</strong> to flip it remotely.</li>
+      </ul>
+      <div class="tutorial-callout">
+        <strong>Try in Level 1:</strong> Spin the <strong>West Capstan</strong> clockwise once to swing the Sun-Orchid next to the Cistern &amp; Sunbeam!
+      </div>
+    `,
+  },
+  {
+    title: '2. Pressed Flora Ratchets &amp; Heavy Barges',
+    body: `
+      <p><strong>Heavy Barges</strong> are tethered by braided rope to <strong>☸ Pressed Flora Ratchet</strong> winches.</p>
+      <ul>
+        <li><strong>Align First</strong>: If a barge is off-row, spin a Capstan or push it with <strong>WASD / Arrows</strong> so it lines up N/E/S/W with a Flora Ratchet.</li>
+        <li><strong>Crank the Ratchet</strong>: Click the Flora Ratchet (or press <strong>E</strong> nearby) to reel the barge 1 tile closer onto an <strong>⚓ Mooring Plinth</strong> (+15 Prestige, +2 Brass).</li>
+        <li><strong>Water Currents</strong>: Pushing <em>with</em> a current surges 2 tiles; pushing upstream requires a Flora Ratchet.</li>
+      </ul>
+      <div class="tutorial-callout">
+        <strong>Avoid Jams:</strong> Never crank a Ratchet with 0 Brass Turns or no aligned barge—the ratchet will slip loudly!
+      </div>
+    `,
+  },
+  {
+    title: '3. Avoiding Acoustic Walkway Sentries',
+    body: `
+      <p>In <strong>Level 2</strong>, <strong>Clockwork Acoustic Sentries</strong> patrol the central walkways (Row 3 &amp; Col 3) with visible listening rings.</p>
+      <ul>
+        <li><strong>Loud Operations</strong>: Spinning Capstans, cranking Flora Ratchets, pushing Heavy Barges, and <em>jammed/incorrect</em> cranks emit golden sound ripples.</li>
+        <li><strong>Alert State (!)</strong>: If a sound ripple reaches a sentry's hearing ring, its lens turns <strong>crimson</strong> and it rushes to investigate!</li>
+        <li><strong>How to Evade</strong>: Wait for sentries to patrol away before operating noisy machinery, and step off the central walkway when a sentry is alerted.</li>
+      </ul>
+      <div class="tutorial-callout">
+        <strong>Silent Actions:</strong> Walking, planting specimens, harvesting blooms, and shifting Roof Prisms make <strong>zero noise</strong>.
+      </div>
+    `,
+  },
+  {
+    title: '4. Ready for the Training Room',
+    body: `
+      <p>Start in <strong>Level 1: Conservatory Training Room</strong> (no sentries or blight) to practice Capstan rotations, barge alignment, and Flora Ratchet winching.</p>
+      <p>Once you reach <strong>35 Prestige</strong>, proceed to <strong>Level 2: Royal Botanical Conservatory</strong>!</p>
+    `,
+  },
+];
+
+function showTutorialModal(step = 0) {
+  const s = TUTORIAL_STEPS[step];
+  const dots = TUTORIAL_STEPS.map(
+    (_, i) => `<span class="tutorial-dot ${i <= step ? 'active' : ''}"></span>`
+  ).join('');
+
+  modalBody.innerHTML = `
+    <div class="tutorial-steps">${dots}</div>
+    <h2>🎓 ${s.title}</h2>
+    ${s.body}
+    <div class="modal-actions">
+      ${step > 0 ? '<button id="btn-tut-prev" class="action-btn">← Previous</button>' : ''}
+      ${
+        step < TUTORIAL_STEPS.length - 1
+          ? '<button id="btn-tut-next" class="primary-btn">Next →</button>'
+          : '<button id="btn-tut-done" class="primary-btn">Start Level 1 Training →</button>'
+      }
+    </div>
+  `;
+  modalOverlay.classList.remove('hidden');
+
+  const prev = document.getElementById('btn-tut-prev');
+  if (prev) prev.addEventListener('click', () => showTutorialModal(step - 1));
+
+  const next = document.getElementById('btn-tut-next');
+  if (next) next.addEventListener('click', () => showTutorialModal(step + 1));
+
+  const done = document.getElementById('btn-tut-done');
+  if (done) {
+    done.addEventListener('click', () => {
+      modalOverlay.classList.add('hidden');
+      startScreen.classList.add('hidden');
+      audio.playCycleBell();
+    });
+  }
+}
 
 function showGuideModal() {
   modalBody.innerHTML = `
