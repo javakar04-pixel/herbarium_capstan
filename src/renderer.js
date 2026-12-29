@@ -1010,7 +1010,8 @@ export class ConservatoryRenderer {
       ctx.stroke();
 
       // Cargo crate / urn in center
-      ctx.fillStyle = b.id === 'barge_west' ? '#9e7030' : '#3c8570';
+      ctx.fillStyle =
+        b.id === 'barge_west' ? '#9e7030' : b.id === 'barge_center' ? '#a34a42' : '#3c8570';
       ctx.strokeStyle = '#f2cf7e';
       ctx.lineWidth = 1.2;
       this.roundRect(ctx, bx + bw * 0.22, by + bh * 0.22, bw * 0.56, bh * 0.56, 4);

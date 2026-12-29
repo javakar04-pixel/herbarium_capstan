@@ -79,10 +79,11 @@ export class GameEngine {
       this.sporeZones = [];
       this.sporeClouds = [];
     } else {
-      // Level 2: Spore Drift Conservatory — harder barge positions & patrolling sentries
+      // Level 2: Spore Drift Conservatory — 3 barges & coordinated capstan operation
       this.barges = [
         { id: 'barge_west', name: 'Brass Ore Barge', x: 2, y: 0, drawX: 2, drawY: 0, moored: false, cargo: 'Brass & Soil' },
         { id: 'barge_east', name: 'Specimen Urn Barge', x: 5, y: 2, drawX: 5, drawY: 2, moored: false, cargo: 'Royal Urns' },
+        { id: 'barge_center', name: 'Twin-Coupled Ballast Barge', x: 3, y: 3, drawX: 3, drawY: 3, moored: false, heavyOnlyWinch: true, cargo: 'Coupled Ballast' },
       ];
       this.sentries = [
         {
@@ -215,9 +216,18 @@ export class GameEngine {
         cableBargeId: null,
         cableTimer: 0,
       };
+      this.grid[1][4].isMooring = true; // 3rd Mooring Plinth for Twin-Coupled Ballast Barge
+      this.grid[0][4].floraCapstan = {
+        notches: 0,
+        angle: 0,
+        targetAngle: 0,
+        linkedBargeId: 'barge_center',
+        cableBargeId: null,
+        cableTimer: 0,
+      };
       this.recomputeMicroclimate();
       this.addLog('Level 2: Spore Drift Conservatory — Reach 100 Prestige in 12 cycles!', 'good');
-      this.addLog('Spores are drifting! Purify blight, avoid sentries, and route barges carefully.', 'warn');
+      this.addLog('Coordinate all 3 barges & Flora Ratchets while evading sentries and spore clouds.', 'warn');
     }
   }
 
@@ -255,6 +265,12 @@ export class GameEngine {
 
   tryPushBarge(barge, pdx, pdy, options = {}) {
     if (barge.moored) return { ok: false, reason: 'Barge is already moored on a plinth.' };
+    if (barge.heavyOnlyWinch && !options.byRatchet && !options.fromCurrent) {
+      return {
+        ok: false,
+        reason: `${barge.name} is too heavy to hand-push! Coordinate a Capstan turn & Flora Ratchet.`,
+      };
+    }
 
     const curTile = this.getTile(barge.x, barge.y);
     const cur = curTile ? curTile.current : null;
@@ -1015,21 +1031,29 @@ export class GameEngine {
       return { ok: false, reason: 'Jammed! No Brass Turns remaining — ratchet slipped!' };
     }
 
-    // Find nearest unmoored Heavy Barge aligned along N, E, S, W
+    // Prioritize the barge tethered by rope if aligned along N, E, S, W
     let targetBarge = null;
     let bestDist = Infinity;
-    for (const d of DIRS) {
-      for (let step = 1; step < Math.max(GRID_COLS, GRID_ROWS); step++) {
-        const sx = x + d.dx * step;
-        const sy = y + d.dy * step;
-        if (!this.inBounds(sx, sy)) break;
-        const b = this.getBargeAt(sx, sy);
-        if (b && !b.moored) {
-          if (step < bestDist) {
-            bestDist = step;
-            targetBarge = b;
+    const linked = tile.floraCapstan.linkedBargeId
+      ? this.barges.find((b) => b.id === tile.floraCapstan.linkedBargeId && !b.moored)
+      : null;
+    if (linked && (linked.x === x || linked.y === y)) {
+      targetBarge = linked;
+      bestDist = Math.abs(linked.x - x) + Math.abs(linked.y - y);
+    } else {
+      for (const d of DIRS) {
+        for (let step = 1; step < Math.max(GRID_COLS, GRID_ROWS); step++) {
+          const sx = x + d.dx * step;
+          const sy = y + d.dy * step;
+          if (!this.inBounds(sx, sy)) break;
+          const b = this.getBargeAt(sx, sy);
+          if (b && !b.moored) {
+            if (step < bestDist) {
+              bestDist = step;
+              targetBarge = b;
+            }
+            break;
           }
-          break;
         }
       }
     }
