@@ -658,6 +658,36 @@ html, body {
   margin-bottom: 22px;
 }
 
+.level-select {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.level-pill {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--iron);
+  background: rgba(12, 30, 25, 0.85);
+  color: var(--parchment-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.level-pill:hover {
+  border-color: var(--brass);
+  color: var(--parchment);
+}
+
+.level-pill.active {
+  border-color: var(--brass-bright);
+  background: rgba(54, 44, 19, 0.9);
+  color: var(--brass-bright);
+}
+
 .start-menu {
   display: flex;
   flex-direction: column;

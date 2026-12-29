@@ -67,8 +67,17 @@ function syncAudioUI() {
   startSoundLabel.textContent = on ? '🔊 Sound: On' : '🔇 Sound: Off';
 }
 
-function restartConservatory() {
-  engine.reset();
+let selectedLevel = 1;
+
+function syncLevelButtons() {
+  document.getElementById('btn-lvl-1').classList.toggle('active', selectedLevel === 1);
+  document.getElementById('btn-lvl-2').classList.toggle('active', selectedLevel === 2);
+}
+
+function restartConservatory(level = selectedLevel) {
+  selectedLevel = level;
+  syncLevelButtons();
+  engine.reset(level);
   selectedCapstan = null;
   renderer.selectedTile = null;
   activeSelection = { type: 'tool', id: 'inspect' };
@@ -76,7 +85,7 @@ function restartConservatory() {
   modalOverlay.classList.add('hidden');
   startScreen.classList.add('hidden');
   updateHUD();
-  showToast('Conservatory reset to Cycle 1.');
+  showToast(`Level ${level}: ${engine.levelName}`);
 }
 
 function showToast(msg) {
@@ -147,10 +156,11 @@ function updateHUD() {
   const weather = engine.getWeather(0);
   const nextWeather = engine.getWeather(1);
 
+  document.getElementById('level-subtitle').textContent = `Level ${engine.level} · ${engine.levelName}`;
   elPrestigeVal.textContent = engine.endlessMode
     ? `${engine.prestige} (Endless)`
-    : `${engine.prestige} / ${TARGET_PRESTIGE}`;
-  elPrestigeBar.style.width = `${Math.min(100, (engine.prestige / TARGET_PRESTIGE) * 100)}%`;
+    : `${engine.prestige} / ${engine.targetPrestige}`;
+  elPrestigeBar.style.width = `${Math.min(100, (engine.prestige / engine.targetPrestige) * 100)}%`;
 
   elCycleVal.textContent = engine.endlessMode ? `${engine.cycle}` : `${engine.cycle} / ${MAX_CYCLES}`;
   elWeatherIcon.textContent = weather.icon;
@@ -469,8 +479,26 @@ btnAudio.addEventListener('click', () => {
   syncAudioUI();
 });
 
+document.getElementById('btn-lvl-1').addEventListener('click', () => {
+  selectedLevel = 1;
+  syncLevelButtons();
+  engine.reset(1);
+  updateHUD();
+});
+
+document.getElementById('btn-lvl-2').addEventListener('click', () => {
+  selectedLevel = 2;
+  syncLevelButtons();
+  engine.reset(2);
+  updateHUD();
+});
+
 document.getElementById('btn-start-play').addEventListener('click', () => {
   audio.playCycleBell();
+  if (engine.level !== selectedLevel) {
+    engine.reset(selectedLevel);
+    updateHUD();
+  }
   startScreen.classList.add('hidden');
 });
 
@@ -590,25 +618,41 @@ function showGuideModal() {
 
 function showEndModal(outcome) {
   const isWin = outcome === 'victory';
+  const isTraining = engine.level === 1;
   modalBody.innerHTML = `
-    <h2>${isWin ? '✿ Royal Exhibition Triumph!' : '❖ Conservatory Compromised'}</h2>
+    <h2>${
+      isWin
+        ? isTraining
+          ? '✿ Training Room Complete!'
+          : '✿ Royal Exhibition Triumph!'
+        : '❖ Conservatory Compromised'
+    }</h2>
     <p>${
       isWin
-        ? `Your glasshouse dazzled the Royal Botanical Society with <strong>${engine.prestige} Prestige</strong> in Cycle ${engine.cycle}!`
+        ? isTraining
+          ? `You mastered the Capstan puzzles in the <strong>Conservatory Training Room</strong> with <strong>${engine.prestige} Prestige</strong>!`
+          : `Your glasshouse dazzled the Royal Botanical Society with <strong>${engine.prestige} Prestige</strong> in Cycle ${engine.cycle}!`
         : `The exhibition concluded at Cycle ${engine.cycle} with <strong>${engine.prestige} Prestige</strong> and ${engine.integrity} Glass Integrity.`
     }</p>
     <div class="modal-actions">
-      <button id="btn-restart" class="primary-btn">New Conservatory</button>
-      ${isWin ? '<button id="btn-endless" class="action-btn">Continue Endless Mode</button>' : ''}
+      ${
+        isWin && isTraining
+          ? '<button id="btn-next-level" class="primary-btn">Proceed to Level 2: Royal Conservatory →</button>'
+          : ''
+      }
+      <button id="btn-restart" class="${isWin && isTraining ? 'action-btn' : 'primary-btn'}">Replay Level ${engine.level}</button>
+      ${isWin && !isTraining ? '<button id="btn-endless" class="action-btn">Continue Endless Mode</button>' : ''}
     </div>
   `;
   modalOverlay.classList.remove('hidden');
+  const btnNext = document.getElementById('btn-next-level');
+  if (btnNext) {
+    btnNext.addEventListener('click', () => {
+      restartConservatory(2);
+    });
+  }
   document.getElementById('btn-restart').addEventListener('click', () => {
-    engine.reset();
-    selectedCapstan = null;
-    renderer.selectedTile = null;
-    modalOverlay.classList.add('hidden');
-    updateHUD();
+    restartConservatory(engine.level);
   });
   const btnEndless = document.getElementById('btn-endless');
   if (btnEndless) {

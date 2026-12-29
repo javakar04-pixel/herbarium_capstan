@@ -35,10 +35,13 @@ export function getPipeConnections(pipe) {
 
 export class GameEngine {
   constructor() {
-    this.reset();
+    this.reset(1);
   }
 
-  reset() {
+  reset(level = 1) {
+    this.level = level;
+    this.levelName = level === 1 ? 'Conservatory Training Room' : 'Royal Botanical Conservatory';
+    this.targetPrestige = level === 1 ? 25 : TARGET_PRESTIGE;
     this.cycle = 1;
     this.prestige = 0;
     this.dew = 6;
@@ -66,48 +69,56 @@ export class GameEngine {
       pushCooldown: 0,
     };
 
-    this.barges = [
-      { id: 'barge_west', name: 'Brass Ore Barge', x: 1, y: 1, drawX: 1, drawY: 1, moored: false, cargo: 'Brass & Soil' },
-      { id: 'barge_east', name: 'Specimen Urn Barge', x: 6, y: 1, drawX: 6, drawY: 1, moored: false, cargo: 'Royal Urns' },
-    ];
+    if (level === 1) {
+      // Level 1: Conservatory Training Room — 2 simple Capstan puzzles, no sentries
+      this.barges = [
+        { id: 'barge_west', name: 'Training Ore Barge', x: 3, y: 4, drawX: 3, drawY: 4, moored: false, cargo: 'Training Ballast' },
+      ];
+      this.sentries = [];
+    } else {
+      this.barges = [
+        { id: 'barge_west', name: 'Brass Ore Barge', x: 1, y: 1, drawX: 1, drawY: 1, moored: false, cargo: 'Brass & Soil' },
+        { id: 'barge_east', name: 'Specimen Urn Barge', x: 6, y: 1, drawX: 6, drawY: 1, moored: false, cargo: 'Royal Urns' },
+      ];
+      this.sentries = [
+        {
+          id: 'sentry_h',
+          name: 'East-West Walkway Sentry',
+          axis: 'x',
+          x: 1.5,
+          y: 3.5,
+          min: 1.2,
+          max: 6.8,
+          dir: 1,
+          facingAngle: 0,
+          hearRadius: 2.1,
+          state: 'patrol', // 'patrol' | 'alert'
+          alertTimer: 0,
+          cooldown: 0,
+          targetX: 1.5,
+          targetY: 3.5,
+        },
+        {
+          id: 'sentry_v',
+          name: 'North-South Walkway Sentry',
+          axis: 'y',
+          x: 3.5,
+          y: 1.5,
+          min: 1.2,
+          max: 4.8,
+          dir: 1,
+          facingAngle: Math.PI / 2,
+          hearRadius: 2.1,
+          state: 'patrol',
+          alertTimer: 0,
+          cooldown: 0,
+          targetX: 3.5,
+          targetY: 1.5,
+        },
+      ];
+    }
     this.switches = CAPSTAN_SWITCHES.map((s) => ({ ...s, flipped: false }));
     this.soundRipples = [];
-    this.sentries = [
-      {
-        id: 'sentry_h',
-        name: 'East-West Walkway Sentry',
-        axis: 'x',
-        x: 1.5,
-        y: 3.5,
-        min: 1.2,
-        max: 6.8,
-        dir: 1,
-        facingAngle: 0,
-        hearRadius: 2.1,
-        state: 'patrol', // 'patrol' | 'alert'
-        alertTimer: 0,
-        cooldown: 0,
-        targetX: 1.5,
-        targetY: 3.5,
-      },
-      {
-        id: 'sentry_v',
-        name: 'North-South Walkway Sentry',
-        axis: 'y',
-        x: 3.5,
-        y: 1.5,
-        min: 1.2,
-        max: 4.8,
-        dir: 1,
-        facingAngle: Math.PI / 2,
-        hearRadius: 2.1,
-        state: 'patrol',
-        alertTimer: 0,
-        cooldown: 0,
-        targetX: 3.5,
-        targetY: 1.5,
-      },
-    ];
 
     this.grid = [];
     for (let y = 0; y < GRID_ROWS; y++) {
@@ -146,31 +157,48 @@ export class GameEngine {
       this.grid[m.y][m.x].isMooring = true;
     }
 
-    // Starter conservatory layout so the player immediately sees mechanics in action
-    this.grid[2][1].pipe = { kind: 'straight', rot: 0 };
-    this.grid[2][2].pipe = { kind: 'elbow', rot: 2 };
-    this.grid[1][2].plant = { id: 'sun_orchid', growth: 1, health: 2, maxHealth: 2 };
-    this.grid[2][5].plant = { id: 'moon_fern', growth: 1, health: 2, maxHealth: 2 };
-    this.grid[2][6].pipe = { kind: 'straight', rot: 0 };
-    this.grid[4][0].floraCapstan = {
-      notches: 0,
-      angle: 0,
-      targetAngle: 0,
-      linkedBargeId: 'barge_west',
-      cableBargeId: null,
-      cableTimer: 0,
-    };
-    this.grid[4][7].floraCapstan = {
-      notches: 0,
-      angle: 0,
-      targetAngle: 0,
-      linkedBargeId: 'barge_east',
-      cableBargeId: null,
-      cableTimer: 0,
-    };
-
-    this.recomputeMicroclimate();
-    this.addLog('Welcome to the Royal Conservatory. Reach 100 Prestige in 12 cycles!', 'good');
+    if (level === 1) {
+      // Puzzle 1: Spin West Capstan CW to swing Sun-Orchid at (2, 2) to (1, 2) next to Cistern & Sunbeam
+      this.grid[2][2].plant = { id: 'sun_orchid', growth: 1, health: 2, maxHealth: 2 };
+      // Puzzle 2: Crank Flora Ratchet at (0, 4) to reel Training Barge from (3, 4) onto (1, 4)
+      this.grid[4][0].floraCapstan = {
+        notches: 0,
+        angle: 0,
+        targetAngle: 0,
+        linkedBargeId: 'barge_west',
+        cableBargeId: null,
+        cableTimer: 0,
+      };
+      this.recomputeMicroclimate();
+      this.addLog('Level 1: Conservatory Training Room — Reach 25 Prestige!', 'good');
+      this.addLog('Puzzle 1: Spin West Capstan to align the aqueduct & Sun-Orchid.', 'info');
+      this.addLog('Puzzle 2: Crank the Flora Ratchet at (1, 5) to moor the Training Barge.', 'info');
+    } else {
+      // Level 2: Full Royal Botanical Conservatory
+      this.grid[2][1].pipe = { kind: 'straight', rot: 0 };
+      this.grid[2][2].pipe = { kind: 'elbow', rot: 2 };
+      this.grid[1][2].plant = { id: 'sun_orchid', growth: 1, health: 2, maxHealth: 2 };
+      this.grid[2][5].plant = { id: 'moon_fern', growth: 1, health: 2, maxHealth: 2 };
+      this.grid[2][6].pipe = { kind: 'straight', rot: 0 };
+      this.grid[4][0].floraCapstan = {
+        notches: 0,
+        angle: 0,
+        targetAngle: 0,
+        linkedBargeId: 'barge_west',
+        cableBargeId: null,
+        cableTimer: 0,
+      };
+      this.grid[4][7].floraCapstan = {
+        notches: 0,
+        angle: 0,
+        targetAngle: 0,
+        linkedBargeId: 'barge_east',
+        cableBargeId: null,
+        cableTimer: 0,
+      };
+      this.recomputeMicroclimate();
+      this.addLog('Level 2: Royal Conservatory — Reach 100 Prestige in 12 cycles!', 'good');
+    }
   }
 
   inBounds(x, y) {
@@ -279,11 +307,15 @@ export class GameEngine {
       if (s.cooldown > 0) continue;
       const dist = Math.hypot(s.x - x, s.y - y);
       if (dist <= radius + s.hearRadius) {
+        const wasPatrol = s.state === 'patrol';
         s.state = 'alert';
         s.alertTimer = 2.6;
         s.targetX = Math.max(1.0, Math.min(7.0, x));
         s.targetY = Math.max(1.0, Math.min(5.0, y));
         heard = true;
+        if (wasPatrol) {
+          this.addLog(`⚠ ${label} alerted ${s.name}!`, 'warn');
+        }
       }
     }
     return heard;
@@ -636,9 +668,12 @@ export class GameEngine {
 
   spinCapstan(capstanId, dir = 1) {
     if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
-    if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining this cycle.' };
     const cap = CAPSTANS.find((c) => c.id === capstanId);
     if (!cap) return { ok: false, reason: 'Unknown capstan.' };
+    if (this.ap < 1) {
+      this.emitSound(cap.cx + 1, cap.cy + 1, 3.8, 'Jammed Capstan');
+      return { ok: false, reason: 'Jammed! No Brass Turns remaining — loud clank!' };
+    }
 
     const { cx, cy } = cap;
     // 4 tiles in clockwise order: TL, TR, BR, BL
@@ -688,8 +723,14 @@ export class GameEngine {
       startTime: performance.now(),
       duration: 280,
     };
+    const hasHeavyLoad = snapshots.some((sn) => sn.barge || sn.floraCapstan);
     this.recomputeMicroclimate();
-    this.emitSound(cap.cx + 1, cap.cy + 1, 2.8, 'Capstan Gears');
+    this.emitSound(
+      cap.cx + 1,
+      cap.cy + 1,
+      hasHeavyLoad ? 3.5 : 3.0,
+      hasHeavyLoad ? 'Heavy Capstan Gears' : 'Capstan Gears'
+    );
     this.addLog(`Turned ${cap.name} ${dir > 0 ? 'clockwise' : 'counter-clockwise'}.`);
     return { ok: true };
   }
@@ -845,7 +886,10 @@ export class GameEngine {
     if (this.gameOver) return { ok: false, reason: 'Exhibition has concluded.' };
     const tile = this.getTile(x, y);
     if (!tile || !tile.floraCapstan) return { ok: false, reason: 'No Flora Ratchet Capstan here.' };
-    if (this.ap < 1) return { ok: false, reason: 'No Brass Turns remaining.' };
+    if (this.ap < 1) {
+      this.emitSound(x + 0.5, y + 0.5, 3.6, 'Jammed Flora Ratchet');
+      return { ok: false, reason: 'Jammed! No Brass Turns remaining — ratchet slipped!' };
+    }
 
     // Find nearest unmoored Heavy Barge aligned along N, E, S, W
     let targetBarge = null;
@@ -867,16 +911,19 @@ export class GameEngine {
     }
 
     if (!targetBarge) {
-      return { ok: false, reason: 'No unmoored Heavy Barge aligned with this Flora Ratchet.' };
+      this.emitSound(x + 0.5, y + 0.5, 3.6, 'Empty Ratchet Slip');
+      return { ok: false, reason: 'Ratchet slipped! No aligned unmoored Heavy Barge.' };
     }
     if (bestDist <= 1) {
-      return { ok: false, reason: 'Heavy Barge is already directly adjacent to the winch.' };
+      this.emitSound(x + 0.5, y + 0.5, 3.4, 'Ratchet Bind');
+      return { ok: false, reason: 'Heavy Barge is already adjacent to the winch.' };
     }
 
     const stepX = Math.sign(x - targetBarge.x);
     const stepY = Math.sign(y - targetBarge.y);
     const pullRes = this.tryPushBarge(targetBarge, stepX, stepY, { byRatchet: true });
     if (!pullRes.ok) {
+      this.emitSound(x + 0.5, y + 0.5, 3.6, 'Ratchet Jam');
       return pullRes;
     }
 
@@ -887,7 +934,7 @@ export class GameEngine {
     fc.linkedBargeId = targetBarge.id;
     fc.cableBargeId = targetBarge.id;
     fc.cableTimer = 0.85;
-    this.emitSound(x + 0.5, y + 0.5, 2.6, 'Flora Ratchet');
+    this.emitSound(x + 0.5, y + 0.5, 3.1, 'Flora Ratchet');
 
     this.addLog(
       `Flora Ratchet (${x + 1}, ${y + 1}) reeled ${targetBarge.name} 1 tile closer!`,
@@ -974,9 +1021,14 @@ export class GameEngine {
   }
 
   checkVictory() {
-    if (!this.endlessMode && this.prestige >= TARGET_PRESTIGE) {
+    if (!this.endlessMode && this.prestige >= this.targetPrestige) {
       this.gameOver = 'victory';
-      this.addLog('Royal Exhibition Goal Reached! 100+ Prestige!', 'good');
+      this.addLog(
+        this.level === 1
+          ? 'Training Room Complete! Ready for the Royal Conservatory!'
+          : 'Royal Exhibition Goal Reached! 100+ Prestige!',
+        'good'
+      );
     }
   }
 
@@ -1125,8 +1177,8 @@ export class GameEngine {
     this.ap = this.maxAp;
     this.prismShiftFreeUsed = false;
 
-    // Telegraph new Blight Spores on outer perimeter beds
-    const sporeCount = this.cycle >= 7 ? 2 : 1;
+    // Telegraph new Blight Spores on outer perimeter beds (Level 2+)
+    const sporeCount = this.level === 1 ? 0 : this.cycle >= 7 ? 2 : 1;
     const edgeCandidates = [];
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
@@ -1149,12 +1201,17 @@ export class GameEngine {
     if (this.integrity <= 0) {
       this.gameOver = 'defeat';
       this.addLog('The conservatory glass shattered from unchecked Blight!', 'bad');
-    } else if (!this.endlessMode && this.prestige >= TARGET_PRESTIGE) {
+    } else if (!this.endlessMode && this.prestige >= this.targetPrestige) {
       this.gameOver = 'victory';
-      this.addLog('Royal Exhibition Triumph! 100+ Prestige achieved!', 'good');
+      this.addLog(
+        this.level === 1
+          ? 'Training Room Complete! Ready for the Royal Conservatory!'
+          : 'Royal Exhibition Triumph! 100+ Prestige achieved!',
+        'good'
+      );
     } else if (!this.endlessMode && this.cycle > MAX_CYCLES) {
       this.gameOver = 'defeat';
-      this.addLog('Cycle 12 ended before reaching 100 Prestige.', 'bad');
+      this.addLog(`Cycle ${MAX_CYCLES} ended before reaching ${this.targetPrestige} Prestige.`, 'bad');
     } else {
       const nextW = this.getWeather(0);
       this.addLog(`Cycle ${this.cycle}: ${nextW.name}. (+${dewGained} Dew, +${brassGained} Brass)`);
