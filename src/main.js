@@ -287,10 +287,13 @@ function updateInspector() {
     ? '💧 Moist'
     : '🏜 Dry';
   elChipWarmth.textContent = tile.frosted ? '❄ Frosted' : tile.warm ? '🔥 Warm' : '🌡 Mild';
+  const sporeZone = engine.getSporeZoneAt(tile.x, tile.y);
   elChipBlight.textContent = tile.blight
     ? '☣ Blighted'
     : tile.blightWarning
     ? '⚠ Spores'
+    : sporeZone
+    ? '☣ Drift Zone'
     : '✦ Clear';
 
   if (tile.plant) {

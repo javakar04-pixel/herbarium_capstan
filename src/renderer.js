@@ -1233,11 +1233,21 @@ export class ConservatoryRenderer {
       const zw = (z.maxX - z.minX + 1) * s - 4;
       const zh = (z.maxY - z.minY + 1) * s - 4;
 
-      ctx.strokeStyle = `rgba(210, 95, 175, ${0.38 * pulse})`;
+      ctx.fillStyle = 'rgba(175, 45, 130, 0.08)';
+      this.roundRect(ctx, zx, zy, zw, zh, 10);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(210, 95, 175, ${0.42 * pulse})`;
       ctx.lineWidth = 1.6;
       ctx.setLineDash([6, 5]);
       this.roundRect(ctx, zx, zy, zw, zh, 10);
       ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(240, 150, 210, ${0.65 * pulse})`;
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('☣ SPORE DRIFT', zx + 8, zy + 12);
     }
     ctx.restore();
   }

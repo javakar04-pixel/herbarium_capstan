@@ -125,8 +125,8 @@ export class GameEngine {
         { id: 'zone_se', name: 'Southeast Spore-Drift Wing', minX: 4, minY: 3, maxX: 7, maxY: 5 },
       ];
       this.sporeClouds = [
-        { id: 'spore_nw', zoneId: 'zone_nw', x: 1.2, y: 0.8, vx: 0.55, vy: 0.35, touchCooldown: 0 },
-        { id: 'spore_se', zoneId: 'zone_se', x: 6.4, y: 4.5, vx: -0.5, vy: -0.35, touchCooldown: 0 },
+        { id: 'spore_nw', zoneId: 'zone_nw', x: 1.2, y: 0.8, vx: 0.55, vy: 0.35, touchCooldown: 0, spreadTimer: 0 },
+        { id: 'spore_se', zoneId: 'zone_se', x: 6.4, y: 4.5, vx: -0.5, vy: -0.35, touchCooldown: 0, spreadTimer: 0 },
       ];
     }
     this.switches = CAPSTAN_SWITCHES.map((s) => ({ ...s, flipped: false }));
@@ -422,6 +422,12 @@ export class GameEngine {
     return res;
   }
 
+  getSporeZoneAt(x, y) {
+    return (
+      this.sporeZones.find((z) => x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY) || null
+    );
+  }
+
   updateSporeClouds(dt) {
     const out = { contaminated: false };
     if (!this.sporeClouds.length) return out;
@@ -453,17 +459,40 @@ export class GameEngine {
         c.vy = -Math.abs(c.vy);
       }
 
-      // Contaminate underlying bed unless Cistern or purified by Moon-Fern/Pitcher
+      // Contaminate underlying bed & spread through selected area every 1.8s
+      c.spreadTimer = (c.spreadTimer || 0) + dt;
       const tx = Math.floor(c.x);
       const ty = Math.floor(c.y);
       const tile = this.getTile(tx, ty);
-      if (tile && !tile.isCistern && !tile.blight && !tile.blightWarning && !tile.manualMist) {
+      if (tile && !tile.isCistern && !tile.manualMist) {
         const hasPurifier =
           tile.plant &&
           (PLANTS[tile.plant.id].purifiesBlight || PLANTS[tile.plant.id].eatsBlight);
         if (!hasPurifier) {
-          tile.blightWarning = true;
+          if (!tile.blight && !tile.blightWarning) {
+            tile.blightWarning = true;
+          } else if (c.spreadTimer >= 1.8) {
+            if (tile.blightWarning) {
+              tile.blightWarning = false;
+              tile.blight = true;
+              tile.blightSeverity = 1;
+            }
+            // Spread spore warning to 1 orthogonal neighbor inside the same selected zone
+            for (const d of DIRS) {
+              const nx = tx + d.dx;
+              const ny = ty + d.dy;
+              if (nx < zone.minX || nx > zone.maxX || ny < zone.minY || ny > zone.maxY) continue;
+              const nt = this.getTile(nx, ny);
+              if (nt && !nt.isCistern && !nt.blight && !nt.blightWarning && !nt.manualMist) {
+                nt.blightWarning = true;
+                break;
+              }
+            }
+          }
         }
+      }
+      if (c.spreadTimer >= 1.8) {
+        c.spreadTimer = 0;
       }
 
       // Check Botanist contact
@@ -1086,6 +1115,12 @@ export class GameEngine {
     return res;
   }
 
+  getSporeZoneAt(x, y) {
+    return (
+      this.sporeZones.find((z) => x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY) || null
+    );
+  }
+
   updateSporeClouds(dt) {
     const out = { contaminated: false };
     if (!this.sporeClouds.length) return out;
@@ -1117,17 +1152,40 @@ export class GameEngine {
         c.vy = -Math.abs(c.vy);
       }
 
-      // Contaminate underlying bed unless Cistern or purified by Moon-Fern/Pitcher
+      // Contaminate underlying bed & spread through selected area every 1.8s
+      c.spreadTimer = (c.spreadTimer || 0) + dt;
       const tx = Math.floor(c.x);
       const ty = Math.floor(c.y);
       const tile = this.getTile(tx, ty);
-      if (tile && !tile.isCistern && !tile.blight && !tile.blightWarning && !tile.manualMist) {
+      if (tile && !tile.isCistern && !tile.manualMist) {
         const hasPurifier =
           tile.plant &&
           (PLANTS[tile.plant.id].purifiesBlight || PLANTS[tile.plant.id].eatsBlight);
         if (!hasPurifier) {
-          tile.blightWarning = true;
+          if (!tile.blight && !tile.blightWarning) {
+            tile.blightWarning = true;
+          } else if (c.spreadTimer >= 1.8) {
+            if (tile.blightWarning) {
+              tile.blightWarning = false;
+              tile.blight = true;
+              tile.blightSeverity = 1;
+            }
+            // Spread spore warning to 1 orthogonal neighbor inside the same selected zone
+            for (const d of DIRS) {
+              const nx = tx + d.dx;
+              const ny = ty + d.dy;
+              if (nx < zone.minX || nx > zone.maxX || ny < zone.minY || ny > zone.maxY) continue;
+              const nt = this.getTile(nx, ny);
+              if (nt && !nt.isCistern && !nt.blight && !nt.blightWarning && !nt.manualMist) {
+                nt.blightWarning = true;
+                break;
+              }
+            }
+          }
         }
+      }
+      if (c.spreadTimer >= 1.8) {
+        c.spreadTimer = 0;
       }
 
       // Check Botanist contact
