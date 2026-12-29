@@ -103,8 +103,8 @@ export class ConservatoryRenderer {
     this.drawCapstanSwitches(ctx, t);
     this.drawCapstanHubs(ctx, t);
 
-    // 7. Active Ratchet Tow-Cables & Heavy Botanical Barges
-    this.drawRatchetCables(ctx);
+    // 7. Persistent Rope Connections & Heavy Botanical Barges
+    this.drawRatchetCables(ctx, t);
     this.drawBarges(ctx, t);
 
     // 8. Player Botanist Character & [E] Interact Prompt
@@ -847,29 +847,64 @@ export class ConservatoryRenderer {
     ctx.restore();
   }
 
-  drawRatchetCables(ctx) {
+  drawRatchetCables(ctx, t = 0) {
     const s = this.tileSize;
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
         const fc = this.engine.grid[y][x].floraCapstan;
-        if (!fc || fc.cableTimer <= 0 || !fc.cableBargeId) continue;
-        const barge = this.engine.barges.find((b) => b.id === fc.cableBargeId);
+        if (!fc) continue;
+        const bargeId = fc.cableTimer > 0 && fc.cableBargeId ? fc.cableBargeId : fc.linkedBargeId;
+        if (!bargeId) continue;
+        const barge = this.engine.barges.find((b) => b.id === bargeId);
         if (!barge) continue;
 
         const sx = this.boardX + (x + 0.5) * s;
         const sy = this.boardY + (y + 0.5) * s;
         const tx = this.boardX + (barge.drawX + 0.5) * s;
         const ty = this.boardY + (barge.drawY + 0.5) * s;
-        const alpha = Math.min(1, fc.cableTimer * 2);
+        const dist = Math.hypot(tx - sx, ty - sy);
+        const isTaut = fc.cableTimer > 0 || barge.moored;
+
+        // Catenary sag when slack; straightens when cranking or moored
+        const sag = isTaut ? 0 : Math.min(26, dist * 0.14) + Math.sin(t * 1.8 + x) * 1.5;
+        const mx = (sx + tx) / 2;
+        const my = (sy + ty) / 2 + sag;
 
         ctx.save();
-        ctx.strokeStyle = `rgba(242, 207, 126, ${alpha})`;
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([6, 3]);
+        ctx.lineCap = 'round';
+
+        // Rope shadow
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 2);
+        ctx.quadraticCurveTo(mx, my + 3, tx, ty + 2);
+        ctx.stroke();
+
+        // Main hemp/brass-braided rope
+        ctx.strokeStyle = isTaut ? '#f2cf7e' : '#b89456';
+        ctx.lineWidth = isTaut ? 3 : 2.6;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.lineTo(tx, ty);
+        ctx.quadraticCurveTo(mx, my, tx, ty);
         ctx.stroke();
+
+        // Twisted braid texture
+        ctx.strokeStyle = isTaut ? 'rgba(255, 245, 200, 0.7)' : 'rgba(72, 50, 22, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(mx, my, tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Barge bow cleat knot
+        ctx.fillStyle = '#d4a84b';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.restore();
       }
     }

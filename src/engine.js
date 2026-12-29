@@ -117,6 +117,15 @@ export class GameEngine {
       notches: 0,
       angle: 0,
       targetAngle: 0,
+      linkedBargeId: 'barge_west',
+      cableBargeId: null,
+      cableTimer: 0,
+    };
+    this.grid[4][7].floraCapstan = {
+      notches: 0,
+      angle: 0,
+      targetAngle: 0,
+      linkedBargeId: 'barge_east',
       cableBargeId: null,
       cableTimer: 0,
     };
@@ -585,10 +594,12 @@ export class GameEngine {
       if (this.brass < tool.costBrass) return { ok: false, reason: `Need ${tool.costBrass} Brass.` };
       this.ap -= 1;
       this.brass -= tool.costBrass;
+      const nearestBarge = this.findNearestUnmooredBarge(x, y);
       tile.floraCapstan = {
         notches: 0,
         angle: 0,
         targetAngle: 0,
+        linkedBargeId: nearestBarge ? nearestBarge.id : null,
         cableBargeId: null,
         cableTimer: 0,
       };
@@ -615,6 +626,20 @@ export class GameEngine {
     }
 
     return { ok: false, reason: 'Select a bed or tool.' };
+  }
+
+  findNearestUnmooredBarge(x, y) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const b of this.barges) {
+      if (b.moored) continue;
+      const d = Math.hypot(b.x - x, b.y - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = b;
+      }
+    }
+    return best;
   }
 
   crankFloraCapstan(x, y) {
@@ -660,6 +685,7 @@ export class GameEngine {
     const fc = tile.floraCapstan;
     fc.notches += 1;
     fc.targetAngle += Math.PI / 4;
+    fc.linkedBargeId = targetBarge.id;
     fc.cableBargeId = targetBarge.id;
     fc.cableTimer = 0.85;
 
