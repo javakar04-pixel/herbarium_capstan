@@ -79,6 +79,7 @@
       </div>
 
       <div class="header-actions">
+        <button id="btn-menu" class="icon-btn" title="Start Screen / Menu">☰</button>
         <button id="btn-audio" class="icon-btn" title="Toggle Conservatory Audio">🔊</button>
         <button id="btn-guide" class="icon-btn" title="Botanical Field Guide">?</button>
         <button id="btn-end-cycle" class="primary-btn">
@@ -170,6 +171,33 @@
         <div id="tool-palette" class="tool-list"></div>
       </div>
     </footer>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="start-screen" class="start-screen">
+    <div class="start-arch">
+      <div class="start-emblem" aria-hidden="true">⚙</div>
+      <p class="start-kicker">Royal Botanical Society · Glasshouse IV</p>
+      <h1 class="start-title">Herbarium Capstan</h1>
+      <p class="start-tagline">
+        Rotate brass capstans, steer roof sun-prisms, and channel aqueducts to bring rare botanicals to bloom.
+      </p>
+
+      <div class="start-menu">
+        <button id="btn-start-play" class="start-btn start-btn-primary">
+          <span>▶ Play</span>
+        </button>
+        <button id="btn-start-instructions" class="start-btn">
+          <span>📖 Instructions</span>
+        </button>
+        <button id="btn-start-sound" class="start-btn">
+          <span id="start-sound-label">🔊 Sound: On</span>
+        </button>
+        <button id="btn-start-restart" class="start-btn">
+          <span>↺ Restart</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Field Guide / Welcome / Victory Modal -->

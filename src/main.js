@@ -57,6 +57,27 @@ const btnCapCW = document.getElementById('btn-cap-cw');
 
 const modalOverlay = document.getElementById('modal-overlay');
 const modalBody = document.getElementById('modal-body');
+const startScreen = document.getElementById('start-screen');
+const btnAudio = document.getElementById('btn-audio');
+const startSoundLabel = document.getElementById('start-sound-label');
+
+function syncAudioUI() {
+  const on = audio.enabled;
+  btnAudio.textContent = on ? '🔊' : '🔇';
+  startSoundLabel.textContent = on ? '🔊 Sound: On' : '🔇 Sound: Off';
+}
+
+function restartConservatory() {
+  engine.reset();
+  selectedCapstan = null;
+  renderer.selectedTile = null;
+  activeSelection = { type: 'tool', id: 'inspect' };
+  syncPaletteActive();
+  modalOverlay.classList.add('hidden');
+  startScreen.classList.add('hidden');
+  updateHUD();
+  showToast('Conservatory reset to Cycle 1.');
+}
 
 function showToast(msg) {
   elToast.textContent = msg;
@@ -390,9 +411,33 @@ btnCapCW.addEventListener('click', () => {
   updateHUD();
 });
 
-document.getElementById('btn-audio').addEventListener('click', (e) => {
-  const on = audio.toggle();
-  e.currentTarget.textContent = on ? '🔊' : '🔇';
+document.getElementById('btn-menu').addEventListener('click', () => {
+  startScreen.classList.remove('hidden');
+});
+
+btnAudio.addEventListener('click', () => {
+  audio.toggle();
+  syncAudioUI();
+});
+
+document.getElementById('btn-start-play').addEventListener('click', () => {
+  audio.playCycleBell();
+  startScreen.classList.add('hidden');
+});
+
+document.getElementById('btn-start-instructions').addEventListener('click', () => {
+  showGuideModal();
+});
+
+document.getElementById('btn-start-sound').addEventListener('click', () => {
+  audio.toggle();
+  syncAudioUI();
+  if (audio.enabled) audio.playPrism();
+});
+
+document.getElementById('btn-start-restart').addEventListener('click', () => {
+  audio.playCapstanSpin();
+  restartConservatory();
 });
 
 document.getElementById('btn-guide').addEventListener('click', showGuideModal);
@@ -402,7 +447,11 @@ document.getElementById('modal-close').addEventListener('click', () => {
 
 // Keyboard shortcuts
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && modalOverlay.classList.contains('hidden')) {
+  if (
+    e.code === 'Space' &&
+    modalOverlay.classList.contains('hidden') &&
+    startScreen.classList.contains('hidden')
+  ) {
     e.preventDefault();
     engine.advanceCycle();
     audio.playCycleBell();
@@ -475,8 +524,8 @@ function showEndModal(outcome) {
 window.addEventListener('resize', () => renderer.resize());
 buildPalettes();
 renderer.resize();
+syncAudioUI();
 updateHUD();
-showGuideModal();
 
 function loop(now) {
   renderer.draw(now);
