@@ -88,15 +88,18 @@ export class GameEngine {
       this.sentries = [
         {
           id: 'sentry_h',
-          name: 'East-West Walkway Sentry',
+          name: 'Central Walkway Sentry',
           axis: 'x',
+          homeCoord: 3.5,
           x: 1.5,
           y: 3.5,
           min: 1.2,
           max: 6.8,
           dir: 1,
           facingAngle: 0,
-          hearRadius: 2.1,
+          hearRadius: 2.5,
+          patrolSpeed: 1.75,
+          alertSpeed: 2.8,
           state: 'patrol', // 'patrol' | 'alert'
           alertTimer: 0,
           cooldown: 0,
@@ -105,19 +108,42 @@ export class GameEngine {
         },
         {
           id: 'sentry_v',
-          name: 'North-South Walkway Sentry',
+          name: 'Cross-Walkway Sentry',
           axis: 'y',
+          homeCoord: 3.5,
           x: 3.5,
           y: 1.5,
           min: 1.2,
           max: 4.8,
           dir: 1,
           facingAngle: Math.PI / 2,
-          hearRadius: 2.1,
+          hearRadius: 2.5,
+          patrolSpeed: 1.75,
+          alertSpeed: 2.8,
           state: 'patrol',
           alertTimer: 0,
           cooldown: 0,
           targetX: 3.5,
+          targetY: 1.5,
+        },
+        {
+          id: 'sentry_upper',
+          name: 'Upper Gallery Sentry',
+          axis: 'x',
+          homeCoord: 1.5,
+          x: 5.8,
+          y: 1.5,
+          min: 1.2,
+          max: 6.8,
+          dir: -1,
+          facingAngle: Math.PI,
+          hearRadius: 2.5,
+          patrolSpeed: 1.9,
+          alertSpeed: 2.9,
+          state: 'patrol',
+          alertTimer: 0,
+          cooldown: 0,
+          targetX: 5.8,
           targetY: 1.5,
         },
       ];
@@ -345,7 +371,7 @@ export class GameEngine {
       if (dist <= radius + s.hearRadius) {
         const wasPatrol = s.state === 'patrol';
         s.state = 'alert';
-        s.alertTimer = 2.6;
+        s.alertTimer = this.level === 2 ? 3.4 : 2.6;
         s.targetX = Math.max(1.0, Math.min(7.0, x));
         s.targetY = Math.max(1.0, Math.min(5.0, y));
         heard = true;
@@ -377,7 +403,7 @@ export class GameEngine {
         const dy = s.targetY - s.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 0.12) {
-          const speed = 2.2;
+          const speed = s.alertSpeed || 2.2;
           const step = Math.min(dist, speed * dt);
           s.x += (dx / dist) * step;
           s.y += (dy / dist) * step;
@@ -387,7 +413,7 @@ export class GameEngine {
         // Check if alerted sentry intercepts the Botanist
         const pDist = Math.hypot(this.player.x - s.x, this.player.y - s.y);
         if (pDist < 0.55 && s.cooldown <= 0) {
-          s.cooldown = 2.5;
+          s.cooldown = this.level === 2 ? 1.8 : 2.5;
           s.state = 'patrol';
           s.alertTimer = 0;
           if (this.ap > 0) {
@@ -408,10 +434,11 @@ export class GameEngine {
           s.state = 'patrol';
         }
       } else {
-        // Patrol along central walkway axis
-        const speed = 1.25;
+        // Patrol along walkway axis
+        const speed = s.patrolSpeed || 1.25;
+        const home = s.homeCoord ?? 3.5;
         if (s.axis === 'x') {
-          s.y += (3.5 - s.y) * Math.min(1, dt * 6);
+          s.y += (home - s.y) * Math.min(1, dt * 6);
           s.x += s.dir * speed * dt;
           if (s.x >= s.max) {
             s.x = s.max;
@@ -422,7 +449,7 @@ export class GameEngine {
           }
           s.facingAngle = s.dir > 0 ? 0 : Math.PI;
         } else {
-          s.x += (3.5 - s.x) * Math.min(1, dt * 6);
+          s.x += (home - s.x) * Math.min(1, dt * 6);
           s.y += s.dir * speed * dt;
           if (s.y >= s.max) {
             s.y = s.max;
@@ -454,9 +481,10 @@ export class GameEngine {
       const zone = this.sporeZones.find((z) => z.id === c.zoneId);
       if (!zone) continue;
 
-      // Drift with subtle influence from active conservatory current
-      const dvx = c.vx + cur.dx * 0.18;
-      const dvy = c.vy + cur.dy * 0.18;
+      // Drift with stronger influence from active conservatory current in Level 2
+      const curFactor = this.level === 2 ? 0.35 : 0.18;
+      const dvx = c.vx + cur.dx * curFactor;
+      const dvy = c.vy + cur.dy * curFactor;
       c.x += dvx * dt;
       c.y += dvy * dt;
 
@@ -1155,9 +1183,10 @@ export class GameEngine {
       const zone = this.sporeZones.find((z) => z.id === c.zoneId);
       if (!zone) continue;
 
-      // Drift with subtle influence from active conservatory current
-      const dvx = c.vx + cur.dx * 0.18;
-      const dvy = c.vy + cur.dy * 0.18;
+      // Drift with stronger influence from active conservatory current in Level 2
+      const curFactor = this.level === 2 ? 0.35 : 0.18;
+      const dvx = c.vx + cur.dx * curFactor;
+      const dvy = c.vy + cur.dy * curFactor;
       c.x += dvx * dt;
       c.y += dvy * dt;
 
@@ -1389,18 +1418,26 @@ export class GameEngine {
     this.dew += dewGained;
     this.brass += brassGained;
 
-    // 5. Shifting water currents drift unmoored Heavy Barges
+    // 5. Shifting water currents drift unmoored Heavy Barges (2 tiles in fast Level 2 currents)
+    const driftSteps = this.level === 2 ? 2 : 1;
     for (const b of this.barges) {
       if (b.moored) continue;
-      const bt = this.getTile(b.x, b.y);
-      if (bt && bt.current) {
+      let drifted = false;
+      let lastCur = null;
+      for (let step = 0; step < driftSteps; step++) {
+        if (b.moored) break;
+        const bt = this.getTile(b.x, b.y);
+        if (!bt || !bt.current) break;
+        lastCur = bt.current;
         const drift = this.tryPushBarge(b, bt.current.dx, bt.current.dy, { fromCurrent: true });
-        if (drift.ok) {
-          this.addLog(
-            `${bt.current.icon} ${bt.current.name} current drifted ${b.name} to (${b.x + 1}, ${b.y + 1}).`,
-            drift.moored ? 'good' : 'info'
-          );
-        }
+        if (drift.ok) drifted = true;
+        else break;
+      }
+      if (drifted && lastCur) {
+        this.addLog(
+          `${lastCur.icon} Fast ${lastCur.name} current drifted ${b.name} to (${b.x + 1}, ${b.y + 1}).`,
+          b.moored ? 'good' : 'info'
+        );
       }
     }
 

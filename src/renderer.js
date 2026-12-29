@@ -367,7 +367,7 @@ export class ConservatoryRenderer {
     const cx = bx + bs / 2;
     const cy = by + bs / 2;
     const angle = Math.atan2(current.dy, current.dx);
-    const flow = (t * 1.4) % 1;
+    const flow = (t * (this.engine.level === 2 ? 2.5 : 1.4)) % 1;
 
     ctx.save();
     ctx.fillStyle = 'rgba(54, 175, 212, 0.14)';
